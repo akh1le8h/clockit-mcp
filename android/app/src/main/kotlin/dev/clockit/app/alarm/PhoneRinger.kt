@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -33,7 +34,7 @@ class PhoneRinger(
     private val context: Context,
     private val scope: CoroutineScope,
     private val notifications: Notifications,
-    private val sound: AlarmSound,
+    private val sound: Noise,
     private val now: () -> Long,
     /** Nobody answered in time. */
     private val timeOut: suspend () -> Unit,
@@ -44,6 +45,13 @@ class PhoneRinger(
     private var end: Job? = null
     private var wake: PowerManager.WakeLock? = null
 
+    /** Whether [RingService] is in the foreground. */
+    private var inService = false
+    /** Whether the sound began while it was. */
+    private var soundInService = false
+    /** Plays without the service if it takes too long. */
+    private var impatience: Job? = null
+
     @Synchronized
     override fun ring(rings: List<Ring>) {
         if (rings.isEmpty()) return
@@ -52,7 +60,7 @@ class PhoneRinger(
         val length = rings.maxOf { it.at + it.stopAfterMin * 60_000L } - now()
         wake?.release()
         wake = WakeLocks.hold(context, "ring", length.coerceIn(60_000, 60 * 60_000L) + 30_000)
-        sound.start()
+        sound.shake()
         end?.cancel()
         end = scope.launch {
             delay(length.coerceIn(10_000, 60 * 60_000L))
@@ -65,13 +73,46 @@ class PhoneRinger(
             } catch (e: Exception) {
                 Log.e("The ringing service can't start, ringing without it", e)
                 notifications.ringing(rings)
+                play()
             }
         }
+        if (inService) play()
+        else if (impatience == null) impatience = scope.launch {
+            delay(SERVICE_TIME)
+            synchronized(this@PhoneRinger) { if (ringing.isNotEmpty() && isActive) play() }
+        }
+    }
+
+    private fun play() {
+        impatience?.cancel()
+        soundInService = inService
+        sound.play()
+    }
+
+    /**
+     * Android 17 silences sound that begins without a foreground service, and doesn't say so. So the sound begins when the
+     * service is there. If it began earlier after all, it begins again.
+     */
+    @Synchronized
+    fun serviceStarted() {
+        inService = true
+        if (ringing.isEmpty()) return
+        if (!soundInService) sound.stop()
+        sound.shake()
+        play()
+    }
+
+    @Synchronized
+    fun serviceEnded() {
+        inService = false
+        soundInService = false
     }
 
     @Synchronized
     override fun quiet() {
         sound.stop()
+        impatience?.cancel()
+        impatience = null
         end?.cancel()
         end = null
         _rings.value = emptyList()
@@ -81,6 +122,9 @@ class PhoneRinger(
     }
 
     companion object {
+        /** Usually it takes a few hundredths of a second. */
+        private const val SERVICE_TIME = 1_500L
+
         /** Two alarms in the same minute ring as one, so the screen shows one. */
         fun shown(rings: List<Ring>): Ringing? = if (rings.isEmpty()) null else Ringing(
             titles = rings.map { it.title }.distinct(),
@@ -98,6 +142,7 @@ class RingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        ClockItApplication.graph(this).ringer.serviceEnded()
         watching?.cancel()
         super.onDestroy()
     }
@@ -114,6 +159,7 @@ class RingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        graph.ringer.serviceStarted()
         latest = startId
         if (watching == null) watching = graph.scope.launch(Dispatchers.Main) {
             // Stops by itself, never from outside: Android crashes an app whose service is stopped before it's in the foreground.

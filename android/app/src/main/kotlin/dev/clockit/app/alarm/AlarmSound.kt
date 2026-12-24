@@ -26,12 +26,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
 
 /** The alarm's sound on the alarm stream, getting louder over half a minute, and the vibration. */
-class AlarmSound(private val context: Context, private val scope: CoroutineScope) {
+class AlarmSound(private val context: Context, private val scope: CoroutineScope) : Noise {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ALARM)
@@ -41,10 +42,12 @@ class AlarmSound(private val context: Context, private val scope: CoroutineScope
     private var job: Job? = null
 
     @Synchronized
-    fun start() {
-        if (job?.isActive == true) return
-        vibrate()
+    override fun play() {
+        val before = job
+        if (before?.isActive == true) return
         job = scope.launch(Dispatchers.IO) {
+            // The one before gives back the audio focus when it ends. That must not take away ours.
+            withTimeoutOrNull(1_000) { before?.join() }
             var voice: Voice? = null
             try {
                 attemptQuietly { audio.requestAudioFocus(focus) }
@@ -69,9 +72,8 @@ class AlarmSound(private val context: Context, private val scope: CoroutineScope
     }
 
     @Synchronized
-    fun stop() {
+    override fun stop() {
         job?.cancel()
-        job = null
         attemptQuietly { vibrator().cancel() }
     }
 
@@ -135,7 +137,7 @@ class AlarmSound(private val context: Context, private val scope: CoroutineScope
         null
     }
 
-    private fun vibrate() = attemptQuietly {
+    override fun shake() = attemptQuietly {
         val effect = VibrationEffect.createWaveform(longArrayOf(0, 500, 500), 0)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             vibrator().vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))

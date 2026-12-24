@@ -76,6 +76,14 @@ interface Ringer {
     fun quiet()
 }
 
+/** Sound and vibration. All calls may repeat. */
+interface Noise {
+    fun shake()
+    fun play()
+    /** Ends both. */
+    fun stop()
+}
+
 /** Shows the notifications that rules lead to. */
 interface Notices {
     fun remind(payload: Payload)
