@@ -257,7 +257,8 @@ class ConnectorTest {
 
     @Test fun `after a long time offline, what waits goes out in several rounds`() = runBlocking {
         val apps = List(300) { DayFacts.AppDay("com.example.app$it", "App number $it", 1_000) }
-        val dates = List(12) { "2026-12-%02d".format(it + 1) }
+        // 45 kB each, so together more than the server takes at once.
+        val dates = List(25) { "2026-11-%02d".format(it + 1) }
         for (date in dates) {
             history.dao().putDay(dev.clockit.app.data.DayRecord(date, Wire.json.encodeToString(DayFacts.serializer(), DayFacts(final = true, apps = apps)), true))
             phone.store.queueDay(date)
@@ -273,7 +274,7 @@ class ConnectorTest {
         }
         assertTrue(connector.syncOnce())
         assertTrue(phone.store.dao.outbox().isEmpty())
-        assertTrue(server.requestCount > 2)
+        assertEquals("six days in a round", 5, server.requestCount)
     }
 
     @Test fun `a failed round changes nothing`() = runBlocking {
