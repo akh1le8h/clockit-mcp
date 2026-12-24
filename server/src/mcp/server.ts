@@ -4,7 +4,7 @@ import { CallToolRequestSchema, type CallToolResult, ListToolsRequestSchema, typ
 import { z } from "zod";
 import type { Hub } from "../hub.ts";
 import { checkParts, parse, repeatPhrase, type Rule } from "../rules.ts";
-import { isObject, MAX_BODY, oneLine, Problem, readBody } from "../util.ts";
+import { isObject, MAX_BODY, oneLine, Problem } from "../util.ts";
 import { TOOLS } from "./tools.ts";
 
 /**
@@ -92,8 +92,7 @@ async function call(hub: Hub, name: string, given: unknown): Promise<CallToolRes
   }
 }
 
-export async function answerAgent(hub: Hub, request: Request): Promise<Response> {
-  const text = await readBody(request);
+export async function answerAgent(hub: Hub, request: Request, text: string): Promise<Response> {
   let body: unknown;
   try {
     body = JSON.parse(text);

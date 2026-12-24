@@ -29,6 +29,8 @@ export async function setup(hub: Hub, request: Request, path: string, origin: st
   try {
     checkOrigin(request, origin);
     const form = await readForm(request);
+    // The session may have been ended while the form came in.
+    if (!(await session(hub, request))) return redirect("/setup");
     await checkForm(hub, owner, "setup", form.get("form"));
     return await act(hub, action, form, owner, origin);
   } catch (error) {

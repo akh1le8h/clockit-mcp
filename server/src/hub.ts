@@ -13,7 +13,7 @@ import { KEEP_DAYS } from "./routine.ts";
 import { Rulebook } from "./rulebook.ts";
 import { setup } from "./setup.ts";
 import { addDays, isZone, toDate } from "./time.ts";
-import { clock, DAY, isLocalHost, isObject, json, MAX_BODY, MINUTE, Problem, problemJson, readJson } from "./util.ts";
+import { clock, DAY, isLocalHost, isObject, json, MAX_BODY, MINUTE, Problem, problemJson, readBody, readJson } from "./util.ts";
 
 const PHONE_TAG = "phone";
 const KEEP_OPS = 14 * DAY;
@@ -110,8 +110,12 @@ export class Hub extends DurableObject<Env> {
       case "/mcp": {
         const agent = await agentOf(this, request, origin);
         if (agent instanceof Response) return agent;
-        this.#agentSeen(agent.id, agent.last_used);
-        return answerAgent(this, request);
+        const body = await readBody(request);
+        // It may have been signed out while its request came in.
+        const still = await agentOf(this, request, origin);
+        if (still instanceof Response) return still;
+        this.#agentSeen(still.id, still.last_used);
+        return answerAgent(this, request, body);
       }
       case "/oauth/register":
         return register(this, request);

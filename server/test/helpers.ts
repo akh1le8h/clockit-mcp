@@ -53,6 +53,21 @@ export const postForm = (path: string, fields: Record<string, string>, headers: 
     }),
   );
 
+/** Sends all but the last byte. The function it returns sends that one and gives the answer. */
+export async function slowPost(path: string, body: string, headers: Record<string, string>): Promise<() => Promise<Response>> {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  const bytes = new TextEncoder().encode(body);
+  const answer = exports.default.fetch(new Request(ORIGIN + path, { method: "POST", redirect: "manual", body: readable, headers }));
+  await writer.write(bytes.slice(0, -1));
+  await sleep(100);
+  return async () => {
+    // Nobody reads the rest when the answer came early.
+    void writer.write(bytes.slice(-1)).then(() => writer.close()).catch(() => {});
+    return answer;
+  };
+}
+
 /** The hidden fields of the first form on a page. */
 export function hidden(page: string): Record<string, string> {
   const plain = (text: string) => text.replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&#39;", "'").replaceAll("&amp;", "&");

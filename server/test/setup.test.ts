@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { addressOf } from "../src/auth/lockout.ts";
 import {
-  addLaptop, agent, connect, cookieOf, DAY, freshServer, get, hello, hidden, HOUR, inHub, mcp, MINUTE, ORIGIN, pairingOf, pairPhone, PASSWORD, post, postForm, press, session, signIn, sync, travel, until,
+  addLaptop, agent, connect, cookieOf, DAY, freshServer, get, hello, hidden, HOUR, inHub, mcp, MINUTE, NOW, ORIGIN, pairingOf, pairPhone, PASSWORD, post, postForm, press, session, signIn, slowPost, sync, travel, until,
 } from "./helpers.ts";
 
 freshServer();
@@ -286,5 +286,27 @@ describe("remove everything", () => {
     expect((await post("/api/activity", { at: 0, idle_s: 0 }, { authorization: `Bearer ${laptop}` })).status).toBe(401);
     expect((await get("/setup/state", { cookie: elsewhere })).status).toBe(401);
     expect((await get("/setup/state", { cookie })).status).toBe(200);
+  });
+
+  it("also stops what was still on its way", async () => {
+    const cookie = await session();
+    const elsewhere = await session();
+    const { access_token } = await agent();
+    const { form } = hidden(await (await get("/setup", { cookie: elsewhere })).text());
+    const call = JSON.stringify({
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "create_rule", arguments: { title: "Late", when: { type: "time", at: "03:00" }, how: { type: "alarm" }, repeat: { type: "daily" } } },
+    });
+    const agentCall = await slowPost("/mcp", call, { authorization: `Bearer ${access_token}`, "content-type": "application/json" });
+    const newLaptop = await slowPost("/setup/add-laptop", new URLSearchParams({ form: form! }).toString(), {
+      cookie: elsewhere, origin: ORIGIN, "content-type": "application/x-www-form-urlencoded",
+    });
+    await press(cookie, "remove-everything");
+    expect((await agentCall()).status).toBe(401);
+    expect((await newLaptop()).headers.get("location")).toBe("/setup");
+    await inHub((hub) => {
+      expect(hub.rules.all()).toEqual([]);
+      expect(hub.db.rows("SELECT * FROM devices")).toEqual([]);
+    });
   });
 });
