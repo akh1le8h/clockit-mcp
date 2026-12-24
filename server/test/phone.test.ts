@@ -186,6 +186,7 @@ describe("hello", () => {
     phone.send(hello({ proto: 0 }));
     await until(() => phone.closed !== null);
     expect(phone.closed!.code).toBe(4426);
+    expect((await post("/api/sync", { messages: [hello({ proto: 0 })] }, { authorization: `Bearer ${key}` })).status).toBe(426);
   });
 });
 

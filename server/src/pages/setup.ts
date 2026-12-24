@@ -7,14 +7,15 @@ import { type Html, html, page, SOURCE, trusted } from "./layout.ts";
 
 const SCRIPT_URL = `${SOURCE}/blob/main/laptop/clockit_laptop.py`;
 
-export function ago(at: number | null, now: number): string {
-  if (at === null) return "never";
+function ago(at: number, now: number): string {
   const passed = now - at;
   if (passed < 2 * MINUTE) return "just now";
   if (passed < HOUR) return `${Math.floor(passed / MINUTE)} minutes ago`;
   if (passed < 48 * HOUR) return `${Math.max(1, Math.round(passed / HOUR))} ${Math.round(passed / HOUR) <= 1 ? "hour" : "hours"} ago`;
   return `${Math.round(passed / (24 * HOUR))} days ago`;
 }
+
+const seenText = (at: number | null, now: number) => (at === null ? "Not seen yet" : `Last seen ${ago(at, now)}`);
 
 export function signInOffPage(): Response {
   return page({
@@ -101,7 +102,7 @@ export function setupPage(view: SetupView): Response {
   <h2 id="phone">Phone</h2>
   ${phone && html`
   <div class="row">
-    <div><strong>${phone.name}</strong><br><span class="soft small">${view.phoneConnected ? "Connected" : `Last seen ${ago(phone.last_seen, now)}`}${phone.app && ` · app ${phone.app}`}</span></div>
+    <div><strong>${phone.name}</strong><br><span class="soft small">${view.phoneConnected ? "Connected" : seenText(phone.last_seen, now)}${phone.app && ` · app ${phone.app}`}</span></div>
     ${post("remove-device", html`<button class="quiet little" aria-label="Remove ${phone.name}">Remove</button>`, id(phone.id))}
   </div>`}
   ${pairingCard}
@@ -124,7 +125,7 @@ export function setupPage(view: SetupView): Response {
   <h3>Connected</h3>
   ${agents.map((agent) => html`
   <div class="row">
-    <div><strong>${agent.name}</strong><br><span class="soft small">Last used ${ago(agent.last_used, now)}</span></div>
+    <div><strong>${agent.name}</strong><br><span class="soft small">Last used ${ago(agent.last_used ?? now, now)}</span></div>
     ${post("sign-out-agent", html`<button class="quiet little" aria-label="Sign out ${agent.name}">Sign out</button>`, id(agent.id))}
   </div>`)}
   ${post("sign-out-agents", html`<button class="quiet">Sign out all agents</button>`)}`}
@@ -143,7 +144,7 @@ export function setupPage(view: SetupView): Response {
   </div>`}
   ${laptops.map((laptop) => html`
   <div class="row">
-    <div><strong>${laptop.name}</strong><br><span class="soft small">Last seen ${ago(laptop.last_seen, now)}</span></div>
+    <div><strong>${laptop.name}</strong><br><span class="soft small">${seenText(laptop.last_seen, now)}</span></div>
     ${post("remove-device", html`<button class="quiet little" aria-label="Remove ${laptop.name}">Remove</button>`, id(laptop.id))}
   </div>`)}
   ${laptops.length < 5

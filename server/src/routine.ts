@@ -98,7 +98,7 @@ function layOne(blocks: Block[], correction: Correction): Block[] {
     to,
     title,
     detail: exact?.detail ?? null,
-    kind: exact && exact.kind !== "unlogged" ? exact.kind : category === "productive" ? "work" : "other",
+    kind: exact && exact.kind !== "unlogged" ? exact.kind : "other",
     split: { ...NOTHING, [category]: minutes },
     apps: (exact?.apps ?? []).map((app) => ({ ...app, wasted: category === "wasted" ? app.min : 0 })),
     plan: exact?.plan ?? null,

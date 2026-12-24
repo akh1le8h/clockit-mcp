@@ -11,6 +11,26 @@ Choices made while building, so nobody has to guess why. Newest at the bottom of
 - **Whole rule list on every change.** No deltas to get wrong.
 - **Sleep alarms are worked out again at the moment they go off.** Activity only ever moves them later, so nothing has to watch the screen at night.
 
+## Server
+
+- **The laptop and the phone are told apart by their key.** A phone key can't post laptop activity and a laptop key can't sync.
+- **Referrer policy is `same-origin`, not `no-referrer`.** With `no-referrer`, browsers send `Origin: null` with form posts, and the `Origin` check would refuse every form. Other sites get no referrer either way.
+- **A bad authorization request is shown as a page, never sent back by redirect.** Anyone can register an app, so an automatic redirect would make the server an open redirector. The browser is only sent to an app after the owner pressed Allow or Cancel.
+- **A code is spent by the first try**, also when the PKCE proof is wrong. Two refresh tokens that came from the same one within the 30 seconds may not both be used later: that revokes the sign-in.
+- **Signing out agents keeps their registration**, so an agent can sign in again without being added from scratch. When 50 are registered, a new one takes the place of the oldest that isn't signed in.
+- **Pairing also locks an address** after 10 wrong tries, whatever happened to the code. That is the `429 locked` in the protocol.
+- **A key that isn't valid gets HTTP 401 at `/api/ws`**, before there is a socket that could close with 4401. An app that is too old gets 426 at `/api/sync`.
+- **A long prompt is cut to 80 characters for the title.** The prompt itself is kept whole.
+- **The server turns a one-time rule off** when the phone reports it as `finished`, or as dismissed, missed, suppressed or notified. Not at `rang` or `snoozed`, because it may ring again.
+- **`routine.correct` takes the correction beside `date` or inside `correction`.**
+- **No routine is sent for a day that isn't sorted**, even if it has corrections.
+- **Correcting a missed plan to its own title makes it done.** "I did go to the gym."
+- **`get_screen_time` counts back from today** (`week` is the last 7 days, `month` 30), because a calendar week says little on a Monday. `get_routine_stats` uses calendar periods, and its `offset` 1 is the period before.
+- **A streak still runs when it has the newest sorted day before today**, if that is at most two days ago. Other days without the habit, sorted or not, end it.
+- **"Remove everything" removes access, not data.** Rules and history stay for the next phone. Deleting the Worker deletes them.
+- **The agent waits for a fresh reading.** `get_calendar`, `get_day` and `get_screen_time` ask a connected phone first, for up to 3 seconds.
+- **Laptop news goes to the phone 1.5 seconds after the last beat**, so that a hundred late ones arrive as one message.
+
 ## Behaviour
 
 - **Default limits for sleep rules are 04:00 and 12:00.** Without any, an afternoon without the phone would end in an alarm at night. The explanation always names them.

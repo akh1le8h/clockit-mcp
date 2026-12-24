@@ -134,7 +134,7 @@ export class Hub extends DurableObject<Env> {
     const line: Line = { hello: false, send: (message) => answers.push(message) };
     // The phone may have been removed while its request came in.
     if (!deviceById(this, phone.id)) throw new Problem("unauthorized", "This phone isn't paired any more. Pair it again.", 401);
-    receive(this, phone, line, messages);
+    if (!receive(this, phone, line, messages)) throw new Problem("app_too_old", "This version of the app is too old for the server. Update it.", 426);
     return json({ messages: answers });
   }
 

@@ -19,8 +19,7 @@ export async function setup(hub: Hub, request: Request, path: string, origin: st
     if (!signInIsOn(hub)) return signInOffPage();
     const owner = await session(hub, request);
     if (!owner) return showSignIn(hub, request);
-    // Without a phone, pairing one is what the owner came for.
-    return show(hub, owner, origin, { pairing: phoneOf(hub) ? null : await startPairing(hub, origin) });
+    return show(hub, owner, origin, {});
   }
 
   if (!signInIsOn(hub)) return signInOffPage();
@@ -57,13 +56,15 @@ async function signIn(hub: Hub, request: Request, origin: string): Promise<Respo
 }
 
 async function show(hub: Hub, owner: string, origin: string, extra: Partial<SetupView>): Promise<Response> {
+  const phone = phoneOf(hub);
   return setupPage({
     origin,
     now: clock.now(),
     form: await formToken(hub, owner, "setup"),
-    phone: phoneOf(hub),
+    phone,
     phoneConnected: hub.phoneOnline,
-    pairing: null,
+    // Without a phone, pairing one is what the owner came for.
+    pairing: phone || extra.pairing ? null : await startPairing(hub, origin),
     laptops: laptopsOf(hub),
     laptopKey: null,
     agents: hub.agents(),

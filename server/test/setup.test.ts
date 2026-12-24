@@ -238,6 +238,8 @@ describe("laptops", () => {
     const page = await (await press(cookie, "add-laptop", { name: "Work & play" })).text();
     expect(page).toMatch(new RegExp(`python3 clockit_laptop\\.py --server ${ORIGIN} --key ckd_d_\\w+_[\\w-]{43} --install`));
     expect(page).toContain("laptop/clockit_laptop.py");
+    // There is no phone yet, so a pairing code is shown here too.
+    expect(page).toContain('id="pairing"');
     const again = await (await get("/setup", { cookie })).text();
     expect(again).toContain("Work &amp; play");
     expect(again).not.toContain("ckd_");
