@@ -75,6 +75,8 @@ How `android/app` reads the places the contract leaves open.
 - **Calendars hidden in the calendar app don't count.**
 - **On Android 8** there are no lock events, so the first app after a break counts as an unlock.
 - **Unpairing asks whether to keep the rules.** Pairing with another server replaces them.
+- **A new server gets the finished days from before the pairing** as well, so the agent has something to look at from the start. What waits goes out in rounds of about 250 KB, because the server takes at most 1 MB at once.
+- **A rule list with a lower `rev` than the one on the phone is left out**, except right after pairing. It can happen when a sync over HTTPS is overtaken by the socket.
 - **Redirects aren't followed**, so the device key goes to the owner's server and nowhere else.
 
 ## Building

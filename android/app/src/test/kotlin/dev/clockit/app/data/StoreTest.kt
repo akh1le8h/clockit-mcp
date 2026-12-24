@@ -80,6 +80,16 @@ class StoreTest {
         assertEquals(at("2026-12-14T07:00"), phone.alarms.rule("a")!!.at)
     }
 
+    @Test fun `an older list doesn't replace a newer one, except after pairing`() = runBlocking {
+        store.replaceRules(8, listOf(alarm("a"), alarm("b")))
+        assertTrue(store.replaceRules(7, listOf(alarm("a"))).isEmpty())
+        assertEquals(2, store.rules().size)
+        assertEquals(8L, store.rev())
+        store.setPaired()
+        store.replaceRules(1, listOf(alarm("c")))
+        assertEquals(listOf("c"), store.rules().map { it.id })
+    }
+
     @Test fun `settings merge field by field`() = runBlocking {
         assertEquals(Settings(), store.settings())
         val op = store.queueOp("settings.set", buildJsonObject { put("calendar_check", JsonNull) })

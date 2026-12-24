@@ -47,8 +47,12 @@ class Store(private val db: RingDb, private val now: () -> Long) {
     /** For hello. An older app may have dropped fields it didn't know, so after an update the rules are fetched anew. */
     suspend fun revFor(build: Int): Long = if (dao.meta(RULES_BY) == build.toString()) rev() else -1
 
-    /** Takes a new list from the server. Gives back the ids of the rules that are new or changed. */
+    /**
+     * Takes a new list from the server. Gives back the ids of the rules that are new or changed. An older list than the
+     * one that is here is left out: it was on its way over HTTPS when the newer one came through the socket.
+     */
     suspend fun replaceRules(rev: Long, rules: List<Rule>, build: Int = 0): Set<String> = db.withTransaction {
+        if (rev < rev()) return@withTransaction emptySet()
         val before = dao.rules().mapNotNull(::read).associateBy { it.id }
         write(rules)
         dao.putMeta(Meta(REV, rev.toString()))
@@ -86,7 +90,12 @@ class Store(private val db: RingDb, private val now: () -> Long) {
 
     /** Without a server, nobody needs reports. The owner's own changes are kept all the same. */
     suspend fun paired() = dao.meta(PAIRED) == "yes"
-    suspend fun setPaired() = dao.putMeta(Meta(PAIRED, "yes"))
+
+    /** The server counts its lists. After pairing, whichever list it has is the right one, even if it began to count anew. */
+    suspend fun setPaired() {
+        dao.putMeta(Meta(PAIRED, "yes"))
+        dao.deleteMeta(REV)
+    }
 
     /**
      * The server has dealt with a message, or refused it. The list that includes a change always arrives before its
