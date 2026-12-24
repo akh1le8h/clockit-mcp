@@ -114,7 +114,7 @@ How `android/core` reads the places the contract leaves open.
 - **Use in day facts** (sessions, the first 30 minutes) is time with a counted app in front, so an alarm dismissed on ClockIt's own screen isn't use. A day is final at 04:00.
 - **Screen time periods end with the current day, week or month.** 3M is 13 whole weeks, 1Y the last 12 months. Bars for a week or a month show a daily average, so one that has just begun isn't small. A week takes its month label from its Wednesday, as in the design.
 - **Comparisons need days to compare with**: 3 for a day or a week, 7 for a month, 14 for 3M, 28 for 6M and 1Y.
-- **Statistics**: Focus is productive time, Active is blocks of kind `body` that weren't missed. A streak is the latest run that reaches into the last seven days shown, as in the design, so a free weekend doesn't hide it.
+- **Statistics**: What time counts as is averaged over all days with data, phone time, unlocks and top apps over the days the phone measured, active time over sorted days. Focus is productive time, Active is blocks of kind `body` that weren't missed. A streak is the latest run that reaches into the last seven days shown, as in the design, so a free weekend doesn't hide it.
 
 ## Screens
 

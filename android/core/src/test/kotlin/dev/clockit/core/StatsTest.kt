@@ -138,7 +138,9 @@ class StatsTest {
         Routine.Block("b$from", start + from * HOUR, start + from * HOUR + minutes * MINUTE, "Block", kind = kind, habit = habit, plan = plan?.let { Routine.Plan("Plan", it) }, apps = apps)
     }
 
-    private fun routine(split: Split, vararg blocks: Routine.Block) = Routine(0, blocks.toList(), split)
+    /** [split] is what the agent judged, in a block of its own. The server's totals are nonsense on purpose. */
+    private fun routine(split: Split, vararg blocks: Routine.Block) =
+        Routine(0, listOf(Routine.Block("split", 0, 24 * HOUR, "Judged", split = split)) + blocks, Split(777, 777, 777))
     private fun routines(from: String, to: String, routine: (LocalDate) -> Routine) =
         generateSequence(day(from)) { it.plusDays(1) }.takeWhile { it <= day(to) }.associateWith(routine)
 
@@ -158,21 +160,46 @@ class StatsTest {
         assertEquals(listOf(0, 0, 252, 232), stats.phoneTrend.map { it.minutes })
     }
 
-    @Test fun onlySortedDaysCount() {
+    @Test fun sortedOrNotEveryDayWithDataCounts() {
         val routines = mapOf(day("2026-12-07") to routine(Split(300, 0, 0)), day("2026-12-09") to routine(Split(100, 0, 0)))
-        val days = days("2026-12-07", "2026-12-13") { facts(if (it.dayOfMonth == 7) 100 else 200) }
-        val stats = Stats.routine(Range.WEEK, today, today, routines, days)
+        val days = days("2026-12-07", "2026-12-10") { facts(if (it.dayOfMonth == 7) 100 else 200, apps = arrayOf("YouTube" to 40, "Docs" to 20, "Chrome" to 10)) }
+        val apps = mapOf("youtube" to Category.WASTED, "docs" to Category.PRODUCTIVE)
+        val stats = Stats.routine(Range.WEEK, today, today, routines, days, apps)
         assertEquals(2, stats.sortedDays)
-        assertEquals(200, stats.focus)
-        assertEquals(150, stats.phone)
+        assertEquals(4, stats.measuredDays)
+        assertEquals(Split(120, 0, 40), stats.split)
+        assertEquals(120, stats.focus)
+        assertEquals(10, stats.depends)
+        assertEquals(175, stats.phone)
+        assertEquals(listOf(320, 20, 120, 20, 0, 0, 0), stats.bars.map { it.split.productive })
+        assertEquals(listOf(10, 10, 10, 10, 0, 0, 0), stats.bars.map { it.depends })
         assertNull(stats.splitChange)
         assertNull(stats.focusChangePercent)
         assertNull(stats.unlocksChange)
-        assertEquals(listOf(300, 0, 100, 0, 0, 0, 0), stats.bars.map { it.split.productive })
+        val chosen = Stats.routine(Range.WEEK, today, today, routines, days, apps + ("docs" to Category.PERSONAL))
+        assertEquals("a new choice counts for days gone by", Split(100, 20, 40), chosen.split)
         val none = Stats.routine(Range.WEEK, today, today, emptyMap(), emptyMap())
-        assertEquals(0, none.sortedDays)
+        assertEquals(0 to 0, none.sortedDays to none.measuredDays)
         assertEquals(Split(), none.split)
         assertEquals(emptyList<RoutineStats.Streak>(), none.streaks)
+    }
+
+    @Test fun aDayThePhoneDidNotMeasure() {
+        val routines = mapOf(day("2026-12-07") to routine(Split(300, 0, 0), block(day("2026-12-07"), 8, 60, BlockKind.BODY)))
+        val days = mapOf(day("2026-12-08") to facts(200, 40))
+        val stats = Stats.routine(Range.WEEK, today, today, routines, days)
+        assertEquals(2, stats.measuredDays)
+        assertEquals(150, stats.focus)
+        assertEquals("unknown isn't none", 200 to 40, stats.phone to stats.unlocks)
+        assertEquals("only sorted days can say", 60, stats.active)
+        assertEquals("tomorrow doesn't count", 1, Stats.routine(Range.WEEK, today, day("2026-12-07"), routines, days).measuredDays)
+    }
+
+    @Test fun secondsAddUpBeforeRounding() {
+        val days = days("2026-12-07", "2026-12-13") { DayFacts(screenMs = 40 * SECOND, apps = listOf(DayFacts.AppDay("a", "A", 80 * SECOND))) }
+        val stats = Stats.routine(Range.YEAR, today, today, emptyMap(), days, mapOf("a" to Category.WASTED))
+        assertEquals("80 seconds a day is a minute, not two", 1, stats.split.wasted)
+        assertEquals("40 seconds is one too", 1, stats.phone)
     }
 
     @Test fun plans() {
@@ -210,16 +237,24 @@ class StatsTest {
     @Test fun topApps() {
         val monday = day("2026-12-07")
         val routines = mapOf(
-            monday to routine(Split(), block(monday, 8, 60, apps = listOf(Routine.App("YouTube", 40, 40), Routine.App("Chrome", 10, 90)))),
-            today to routine(Split(), block(today, 8, 60, apps = listOf(Routine.App("YouTube", 30, 20)))),
+            monday to routine(Split(), block(monday, 8, 60, apps = listOf(Routine.App("YouTube", 40, 40), Routine.App("Chrome", 10, 90), Routine.App("Docs", 5, 5)))),
+            today to routine(Split(), block(today, 8, 60, apps = listOf(Routine.App("Maps", 30, 20))), block(today, 10, 60, apps = listOf(Routine.App("Maps", 30, 7))).copy(by = Routine.By.USER)),
         )
         val days = mapOf(
-            monday to facts(200, apps = arrayOf("YouTube" to 100, "Chrome" to 20, "other" to 30, "A" to 11, "B" to 8)),
-            today to facts(200, apps = arrayOf("YouTube" to 88, "C" to 2)),
-            day("2026-12-08") to facts(500, apps = arrayOf("YouTube" to 500)),
+            monday to facts(200, apps = arrayOf("YouTube" to 100, "Chrome" to 20, "other" to 300, "Docs" to 40)),
+            today to facts(200, apps = arrayOf("YouTube" to 80, "Maps" to 60, "C" to 2)),
         )
-        val apps = Stats.routine(Range.WEEK, today, today, routines, days).topApps
-        assertEquals(listOf(RoutineStats.TopApp("YouTube", 94, 30), RoutineStats.TopApp("Chrome", 10, 10), RoutineStats.TopApp("A", 6, 0), RoutineStats.TopApp("B", 4, 0)), apps)
+        fun top(vararg choices: Pair<String, Category>) = Stats.routine(Range.WEEK, today, today, routines, days, mapOf(*choices)).topApps
+        assertEquals(
+            listOf(RoutineStats.TopApp("YouTube", 90, 20), RoutineStats.TopApp("Maps", 30, 10), RoutineStats.TopApp("Docs", 20, 3), RoutineStats.TopApp("Chrome", 10, 10)),
+            top(),
+        )
+        assertEquals(
+            listOf(RoutineStats.TopApp("YouTube", 90, 90, Category.WASTED), RoutineStats.TopApp("Maps", 30, 0, Category.PERSONAL), RoutineStats.TopApp("Docs", 20, 0, Category.PRODUCTIVE), RoutineStats.TopApp("Chrome", 10, 10)),
+            top("youtube" to Category.WASTED, "maps" to Category.PERSONAL, "docs" to Category.PRODUCTIVE),
+        )
+        val unsorted = Stats.routine(Range.WEEK, today, today, emptyMap(), days, mapOf("youtube" to Category.WASTED)).topApps
+        assertEquals("no agent needed", RoutineStats.TopApp("YouTube", 90, 90, Category.WASTED), unsorted[0])
     }
 
     @Test fun monthAndYear() {

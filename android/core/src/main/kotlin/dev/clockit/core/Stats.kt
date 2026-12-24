@@ -137,26 +137,32 @@ object Stats {
         return "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
     }
 
-    fun routine(range: Range, date: LocalDate, today: LocalDate, routines: Map<LocalDate, Routine>, days: Map<LocalDate, DayFacts>, apps: Map<String, Category> = emptyMap()): RoutineStats {
+    /** [apps] are the owner's choices, see [Totals]. */
+    fun routine(
+        range: Range, date: LocalDate, today: LocalDate, routines: Map<LocalDate, Routine>, days: Map<LocalDate, DayFacts>,
+        apps: Map<String, Category> = emptyMap(),
+    ): RoutineStats {
         val span = span(range, date)
-        val here = Sorted(span, today, routines, days)
-        val before = Sorted(back(range, span, 1), today, routines, days)
+        val totals = HashMap<LocalDate, Totals.Ms>()
+        fun measured(span: Span) = Measured(span, today, routines, days) { day -> totals.getOrPut(day) { Totals.dayMs(days[day], routines[day], apps) } }
+        val here = measured(span)
+        val before = measured(back(range, span, 1))
         val end = minOf(span.to, today)
 
         val bars = when (range) {
             Range.WEEK -> span.days().map { it.dayOfWeek.name.take(1) to Span(it, it) }
             Range.MONTH -> span.weeks().map { "${it.from.dayOfMonth}" to it }
             Range.YEAR -> span.months().map { Words.month(it.from).take(1) to it }
-        }.map { (label, part) -> RoutineStats.Bar(label, Sorted(part, today, routines, days).split ?: Split(), today in part) }
+        }.map { (label, part) -> measured(part).let { RoutineStats.Bar(label, it.split, today in part, it.depends.rounded()) } }
 
-        val split = here.split ?: Split()
+        val split = here.split
         val plans = here.routines.flatMap { it.blocks }.mapNotNull { it.plan }
         return RoutineStats(
             from = span.from,
             to = span.to,
             sortedDays = here.routines.size,
             split = split,
-            splitChange = if (here.split == null) null else before.split?.let {
+            splitChange = if (here.dates.isEmpty() || before.dates.isEmpty()) null else before.split.let {
                 Split(split.productive - it.productive, split.personal - it.personal, split.wasted - it.wasted)
             },
             bars = bars,
@@ -167,27 +173,32 @@ object Stats {
             unlocksChange = if (here.unlocks == null || before.unlocks == null) null else here.unlocks.rounded() - before.unlocks.rounded(),
             planned = plans.size,
             happened = plans.count { it.result != Routine.Result.MISSED },
-            phoneTrend = (3 downTo 0).map { back(range, span, it) }.map { RoutineStats.Trend(it.from, it.to, Sorted(it, today, routines, days).phone.rounded()) },
+            phoneTrend = (3 downTo 0).map { back(range, span, it) }.map { RoutineStats.Trend(it.from, it.to, measured(it).phone.rounded()) },
             streaks = streaks(span, end, today, routines, days),
-            topApps = topApps(here),
+            topApps = topApps(here, apps),
+            depends = here.depends.rounded(),
+            measuredDays = here.dates.size,
         )
     }
 
-    /** The sorted days of a stretch. Averages are null when there is nothing to average. */
-    private class Sorted(span: Span, today: LocalDate, routines: Map<LocalDate, Routine>, days: Map<LocalDate, DayFacts>) {
-        val dates = routines.keys.filter { it in span && it <= today }.sorted()
-        val routines = dates.map(routines::getValue)
+    /**
+     * The days of a stretch that have any data. What time counts as is averaged over all of them, phone use and unlocks
+     * over those the phone measured, active time over the sorted ones. Averages are null when there is nothing to average.
+     */
+    private class Measured(
+        span: Span, today: LocalDate, routines: Map<LocalDate, Routine>, days: Map<LocalDate, DayFacts>, total: (LocalDate) -> Totals.Ms,
+    ) {
+        val dates = (routines.keys).filter { it in span && it <= today }.sorted()
+        val routines = dates.mapNotNull(routines::get)
         val facts = dates.mapNotNull(days::get)
-        val focus = this.routines.averageOf { it.totals.productive.toDouble() }
-        val split = if (this.routines.isEmpty()) null else Split(
-            focus.rounded(),
-            this.routines.averageOf { it.totals.personal.toDouble() }.rounded(),
-            this.routines.averageOf { it.totals.wasted.toDouble() }.rounded(),
-        )
-        val phone = facts.averageOf { it.screenMs / MINUTE.toDouble() }
+        private val totals by lazy { dates.map(total) }
+        val focus by lazy { totals.averageOf { it.productive.inMinutes() } }
+        val depends by lazy { totals.averageOf { it.depends.inMinutes() } }
+        val split by lazy { Split(focus.rounded(), totals.averageOf { it.personal.inMinutes() }.rounded(), totals.averageOf { it.wasted.inMinutes() }.rounded()) }
+        val phone = facts.averageOf { it.screenMs.inMinutes() }
         val unlocks = facts.averageOf { it.unlocks.toDouble() }
         val active = this.routines.averageOf { routine ->
-            routine.blocks.filter { it.kind == BlockKind.BODY && it.plan?.result != Routine.Result.MISSED }.sumOf { it.to - it.from } / MINUTE.toDouble()
+            routine.blocks.filter { it.kind == BlockKind.BODY && it.plan?.result != Routine.Result.MISSED }.sumOf { it.to - it.from }.inMinutes()
         }
     }
 
@@ -219,17 +230,22 @@ object Stats {
             if (last.any { it in days }) listOf(streak(FIRST_30, quiet)) else emptyList()
     }
 
-    /** Minutes come from the phone's own count, and what of it was wasted from the sorted day. */
-    private fun topApps(sorted: Sorted): List<RoutineStats.TopApp> {
-        class Sum(var ms: Double = 0.0, var wasted: Double = 0.0)
-        val sums = LinkedHashMap<String, Sum>()
-        for (facts in sorted.facts) for (app in facts.apps) if (app.pkg != "other") {
-            sums.getOrPut(app.name) { Sum() }.ms += app.ms / MINUTE.toDouble()
-        }
-        for (app in sorted.routines.flatMap { it.blocks }.flatMap { it.apps }) sums[app.name]?.let { it.wasted += app.wasted }
-        val count = sorted.facts.size.coerceAtLeast(1)
-        return sums.map { (name, sum) -> RoutineStats.TopApp(name, (sum.ms / count).roundToInt(), (minOf(sum.wasted, sum.ms) / count).roundToInt()) }
-            .filter { it.minutes > 0 }.sortedByDescending { it.minutes }.take(4)
+    /** Minutes are the phone's own. What of an app that depends was wasted is what the agent said, not where the owner corrected it. */
+    private fun topApps(measured: Measured, choices: Map<String, Category>): List<RoutineStats.TopApp> {
+        val judged = measured.routines.flatMap { it.blocks }.filter { it.by == Routine.By.AGENT }.flatMap { it.apps }
+            .groupBy { it.name }.mapValues { (_, list) -> list.sumOf { it.wasted } * MINUTE }
+        val count = measured.facts.size
+        return measured.facts.flatMap { it.apps }.filter { it.pkg != "other" }.groupBy { it.pkg }.map { (pkg, list) ->
+            val ms = list.sumOf { it.ms }
+            val name = list.last().name
+            val category = Totals.category(pkg, choices)
+            val wasted = when (category) {
+                Category.WASTED -> ms
+                Category.PRODUCTIVE, Category.PERSONAL -> 0
+                null -> minOf(judged[name] ?: 0, ms)
+            }
+            RoutineStats.TopApp(name, (ms.inMinutes() / count).roundToInt(), (wasted.inMinutes() / count).roundToInt(), category)
+        }.filter { it.minutes > 0 }.sortedByDescending { it.minutes }.take(4)
     }
 
     // Calendar
@@ -260,6 +276,7 @@ object Stats {
     // Numbers
 
     private fun <T> Collection<T>.averageOf(value: (T) -> Double): Double? = if (isEmpty()) null else sumOf(value) / size
+    private fun Long.inMinutes(): Double = this / MINUTE.toDouble()
     private fun Double?.rounded(): Int = (this ?: 0.0).roundToInt()
 
     /** How far [value] is over (+) or under (-) [usual]. */
@@ -269,7 +286,7 @@ object Stats {
 
 enum class Range { WEEK, MONTH, YEAR }
 
-/** The Statistics screen. All "a day" numbers are averages over sorted days. Minutes unless named otherwise. */
+/** The Statistics screen. All "a day" numbers are averages over days with data, sorted or not. Minutes unless named otherwise. */
 data class RoutineStats(
     val from: LocalDate,
     val to: LocalDate,

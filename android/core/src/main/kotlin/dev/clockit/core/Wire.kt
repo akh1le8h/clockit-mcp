@@ -144,6 +144,10 @@ object Wire {
         "routine" -> json.text("date")?.takeIf { dateOf(it) != null }?.let { date ->
             ToPhone.RoutineChanged(date, json.present("routine")?.let { this.json.decodeFromJsonElement(Routine.serializer(), it) })
         }
+        // A category from the future is left out: the app depends, as before the choice
+        "apps" -> json.inner("categories")?.let { all ->
+            ToPhone.Apps(all.keys.mapNotNull { pkg -> all.text(pkg)?.let(::category)?.let { pkg to it } }.toMap())
+        }
         "ack" -> json.text("op_id")?.let {
             ToPhone.Ack(it, (json["ok"] as? JsonPrimitive)?.booleanOrNull ?: return null, json.text("error"), json.text("message"))
         }
@@ -175,6 +179,30 @@ object Wire {
         RepeatSerializer.write(repeat) as? JsonObject ?: buildJsonObject { put("type", "daily") }
 
     fun op(opId: String, at: Long, op: String, data: JsonObject): ToServer.Op = ToServer.Op(opId, at, op, data)
+
+    /** What the owner says an app counts as. Null means that it depends. */
+    fun appCategory(opId: String, at: Long, pkg: String, name: String, category: Category?): ToServer.Op =
+        op(opId, at, "app.category", buildJsonObject {
+            put("pkg", pkg)
+            put("name", name)
+            put("category", category?.name?.lowercase() ?: DEPENDS)
+        })
+
+    /** The choices with the owner's pending ones laid on top. */
+    fun applyPendingApps(categories: Map<String, Category>, pending: List<ToServer.Op>): Map<String, Category> = pending.fold(categories) { now, op ->
+        val pkg = op.data.text("pkg")
+        val word = op.data.text("category")
+        val category = word?.let(::category)
+        when {
+            op.op != "app.category" || pkg == null -> now
+            category != null -> now + (pkg to category)
+            word == DEPENDS -> now - pkg
+            else -> now
+        }
+    }
+
+    private const val DEPENDS = "depends"
+    private fun category(word: String): Category? = Category.entries.firstOrNull { it.name.lowercase() == word }
 
     /** The snapshot with the owner's pending ops laid on top. */
     fun applyPending(rules: List<Rule>, pending: List<ToServer.Op>): List<Rule> = pending.fold(rules) { now, op ->

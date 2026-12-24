@@ -121,6 +121,8 @@ class WireTest {
         assertEquals(Routine.Plan("Gym", Routine.Result.MOVED), block.plan)
         assertEquals(Routine.By.USER, block.by)
         assertEquals(Category.PERSONAL, message.routine.corrections.single().category)
+        val bare = Wire.decode("""{"type":"routine","date":"2026-12-13","routine":{"sorted_at":1,"blocks":[]}}""")
+        assertEquals("totals aren't needed", ToPhone.RoutineChanged("2026-12-13", Routine(1, emptyList())), bare)
     }
 
     @Test fun nonsenseIsIgnored() {
@@ -129,6 +131,28 @@ class WireTest {
             """{"type":"routine","date":"2026-13-01","routine":null}""", """{"type":"routine","date":"2026-12-01","routine":{"blocks":7}}""", "\u0000", deep, """{"type":"rules","rev":1,"rules":$deep""")) {
             assertEquals(text.take(60), ToPhone.Ignored, Wire.decode(text))
         }
+    }
+
+    @Test fun appChoices() {
+        assertEquals("unknown words are left out", ToPhone.Apps(mapOf("yt" to Category.WASTED, "doc" to Category.PRODUCTIVE)),
+            Wire.decode("""{"type":"apps","categories":{"yt":"wasted","doc":"productive","a":"depends","b":"educational","c":7,"d":null,"e":"Wasted"}}"""))
+        assertEquals(ToPhone.Apps(emptyMap()), Wire.decode("""{"type":"apps","categories":{}}"""))
+        assertEquals("no choices isn't the same as none known", ToPhone.Ignored, Wire.decode("""{"type":"apps"}"""))
+        assertEquals(ToPhone.Ignored, Wire.decode("""{"type":"apps","categories":["yt"]}"""))
+        assertEquals(obj("""{"type":"op","op_id":"o_1","at":5,"op":"app.category","data":{"pkg":"yt","name":"YouTube","category":"wasted"}}"""), sent(Wire.appCategory("o_1", 5, "yt", "YouTube", Category.WASTED)))
+        assertEquals(JsonPrimitive("depends"), Wire.appCategory("o_1", 5, "yt", "YouTube", null).data["category"])
+    }
+
+    @Test fun pendingAppChoicesOnTop() {
+        val known = mapOf("yt" to Category.WASTED, "wa" to Category.PERSONAL)
+        fun choose(pkg: String, category: Category?) = Wire.appCategory("o", 5, pkg, "App", category)
+        assertEquals(known, Wire.applyPendingApps(known, emptyList()))
+        assertEquals(mapOf("yt" to Category.PRODUCTIVE, "doc" to Category.PRODUCTIVE), Wire.applyPendingApps(known, listOf(choose("yt", null), choose("wa", null), choose("doc", Category.PRODUCTIVE), choose("yt", Category.PRODUCTIVE))))
+        val odd = listOf(op("app.category"), op("app.category", "pkg" to JsonPrimitive("yt")), op("app.category", "pkg" to JsonPrimitive("yt"), "category" to JsonPrimitive("fun")),
+            op("rule.delete", "id" to JsonPrimitive("yt"), "pkg" to JsonPrimitive("yt"), "category" to JsonPrimitive("depends")))
+        assertEquals("broken ones and others do nothing", known, Wire.applyPendingApps(known, odd))
+        val rules = listOf(rule(When.Time("06:30")))
+        assertEquals(rules, Wire.applyPending(rules, listOf(choose("r", null))))
     }
 
     // Pending

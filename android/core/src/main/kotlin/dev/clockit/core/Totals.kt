@@ -66,7 +66,7 @@ object Totals {
         for (session in facts?.sessions.orEmpty()) {
             val length = session.to - session.from
             val overlap = overlap(Interval(session.from, session.to), from, to)
-            if (length <= 0 || overlap <= 0) continue
+            if (overlap <= 0) continue
             for (app in session.apps) sum.add(category(app.pkg, apps), app.ms * overlap / length)
         }
         return sum
