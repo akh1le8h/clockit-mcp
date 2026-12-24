@@ -147,8 +147,8 @@ fun ClockItApp(
                 composable(Page.ROUTINE) { RoutineScreen(clockIt, act, onApps = { nav.navigate(Page.APPS) }) { nav.navigate(Page.STATISTICS) } }
                 composable(Page.APPS) {
                     // With the tabs from Routine, without them from Settings, like the page it was opened from
-                    val tab = rememberSaveable { if (nav.previousBackStackEntry?.destination?.route == Page.ROUTINE) Tab.ROUTINE else null }
-                    AppsScreen(clockIt, tab, act) { nav.popBackStack() }
+                    val fromRoutine = rememberSaveable { nav.previousBackStackEntry?.destination?.route == Page.ROUTINE }
+                    AppsScreen(clockIt, if (fromRoutine) Tab.ROUTINE else null, act) { nav.popBackStack() }
                 }
                 composable(Page.STATISTICS) { StatisticsScreen(clockIt) { nav.popBackStack() } }
                 composable(Page.SETTINGS) {
