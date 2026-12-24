@@ -1,0 +1,23 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Android tools on the runner
+        run: |
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+          java -version 2>&1; gradle --version | head -5; kotlin -version || true
+          for a in com/android/application/com.android.application.gradle.plugin androidx/compose/compose-bom androidx/room/room-runtime androidx/activity/activity-compose androidx/work/work-runtime androidx/camera/camera-core androidx/lifecycle/lifecycle-runtime-compose androidx/navigation/navigation-compose androidx/core/core-ktx androidx/datastore/datastore-preferences com/google/mlkit/barcode-scanning androidx/navigation3/navigation3-ui; do
+            echo "$a $(curl -s https://dl.google.com/dl/android/maven2/$a/maven-metadata.xml | grep -oE '<(release|latest)>[^<]+|<version>[^<]+' | sed 's/<[a-z]*>//' | grep -vE 'alpha|beta|rc' | tail -2 | tr '\n' ' ')"
+          done
+      - run: echo hello > probe.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: probe, path: probe.txt, retention-days: 1 }

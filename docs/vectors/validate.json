@@ -1,0 +1,14 @@
+[
+ {"name":"defaults are filled in","rule":{"when":{"type":"sleep","after_min":480},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":true,"normalized":{"when":{"type":"sleep","after_min":480,"not_before":"04:00","not_after":"12:00"},"how":{"type":"alarm","snooze_min":10,"stop_after_min":10},"repeat":{"type":"daily"}}},
+ {"name":"chosen days are sorted","rule":{"when":{"type":"time","at":"07:00"},"how":{"type":"alarm"},"repeat":{"type":"days","days":["fri","mon"]}},"ok":true,"normalized":{"when":{"type":"time","at":"07:00"},"how":{"type":"alarm","snooze_min":10,"stop_after_min":10},"repeat":{"type":"days","days":["mon","fri"]}}},
+ {"name":"24:00 is not a time","rule":{"when":{"type":"time","at":"24:00"},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"7:00 needs two digits","rule":{"when":{"type":"time","at":"7:00"},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"30 February","rule":{"when":{"type":"time","at":"07:00"},"how":{"type":"alarm"},"repeat":{"type":"once","date":"2027-02-30"}},"ok":false},
+ {"name":"no days chosen","rule":{"when":{"type":"time","at":"07:00"},"how":{"type":"alarm"},"repeat":{"type":"days","days":[]}},"ok":false},
+ {"name":"window needs mute","rule":{"when":{"type":"window","from":"23:00","to":"07:00"},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"mute needs a window","rule":{"when":{"type":"time","at":"07:00"},"how":{"type":"mute"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"until without again_every_min","rule":{"when":{"type":"time","at":"07:00"},"how":{"type":"notify","until":"dismissed"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"from without to","rule":{"when":{"type":"interval","every_min":60,"during":"always","from":"09:00"},"how":{"type":"notify"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"sleep bounds the wrong way round","rule":{"when":{"type":"sleep","after_min":480,"not_before":"09:00","not_after":"06:00"},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"unknown when","rule":{"when":{"type":"sunrise"},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":false}
+]

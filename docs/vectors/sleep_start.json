@@ -1,0 +1,15 @@
+[
+ {"name":"last lock","tz":"Asia/Kolkata","now":"2026-12-14T02:00","phone":[["2026-12-13T21:00","2026-12-13T23:12"]],"laptop":[],"start":"2026-12-13T23:12"},
+ {"name":"laptop is later than phone","tz":"Asia/Kolkata","now":"2026-12-14T05:00","phone":[["2026-12-13T21:00","2026-12-13T23:12"]],"laptop":[["2026-12-13T22:00","2026-12-14T00:20"]],"start":"2026-12-14T00:20"},
+ {"name":"two minute unlock at night is ignored","tz":"Asia/Kolkata","now":"2026-12-14T05:00","phone":[["2026-12-13T21:00","2026-12-13T23:12"],["2026-12-14T03:10","2026-12-14T03:12"]],"laptop":[],"start":"2026-12-13T23:12"},
+ {"name":"unlock before 60 minutes counts","tz":"Asia/Kolkata","now":"2026-12-14T05:00","phone":[["2026-12-13T21:00","2026-12-13T23:12"],["2026-12-14T00:11","2026-12-14T00:13"]],"laptop":[],"start":"2026-12-14T00:13"},
+ {"name":"unlock at exactly 60 minutes is ignored","tz":"Asia/Kolkata","now":"2026-12-14T05:00","phone":[["2026-12-13T21:00","2026-12-13T23:12"],["2026-12-14T00:12","2026-12-14T00:14"]],"laptop":[],"start":"2026-12-13T23:12"},
+ {"name":"exactly 15 minutes is not short","tz":"Asia/Kolkata","now":"2026-12-14T06:00","phone":[["2026-12-13T21:00","2026-12-13T23:12"],["2026-12-14T03:00","2026-12-14T03:15"]],"laptop":[],"start":"2026-12-14T03:15"},
+ {"name":"second short use goes over the night budget","tz":"Asia/Kolkata","now":"2026-12-14T06:00","phone":[["2026-12-13T21:00","2026-12-13T23:00"],["2026-12-14T01:00","2026-12-14T01:10"],["2026-12-14T03:00","2026-12-14T03:06"]],"laptop":[],"start":"2026-12-14T03:06"},
+ {"name":"short uses up to exactly 15 minutes in total are ignored","tz":"Asia/Kolkata","now":"2026-12-14T06:00","phone":[["2026-12-13T21:00","2026-12-13T23:00"],["2026-12-14T01:00","2026-12-14T01:10"],["2026-12-14T03:00","2026-12-14T03:05"]],"laptop":[],"start":"2026-12-13T23:00"},
+ {"name":"budget starts again after a real use","tz":"Asia/Kolkata","now":"2026-12-14T07:00","phone":[["2026-12-13T21:00","2026-12-13T22:00"],["2026-12-13T23:30","2026-12-13T23:40"],["2026-12-14T01:00","2026-12-14T01:30"],["2026-12-14T03:00","2026-12-14T03:10"]],"laptop":[],"start":"2026-12-14T01:30"},
+ {"name":"short laptop use at night is ignored too","tz":"Asia/Kolkata","now":"2026-12-14T06:00","phone":[["2026-12-13T21:00","2026-12-13T23:00"]],"laptop":[["2026-12-14T02:00","2026-12-14T02:05"]],"start":"2026-12-13T23:00"},
+ {"name":"touching phone and laptop uses are one long use","tz":"Asia/Kolkata","now":"2026-12-14T06:00","phone":[["2026-12-13T21:00","2026-12-13T23:00"],["2026-12-14T02:00","2026-12-14T02:10"]],"laptop":[["2026-12-14T02:10","2026-12-14T02:18"]],"start":"2026-12-14T02:18"},
+ {"name":"nothing in 36 hours","tz":"Asia/Kolkata","now":"2026-12-14T06:00","phone":[["2026-12-12T10:00","2026-12-12T17:59"]],"laptop":[],"start":null},
+ {"name":"still using the phone","tz":"Asia/Kolkata","now":"2026-12-14T00:30","phone":[["2026-12-13T23:50","2026-12-14T00:45"]],"laptop":[],"start":"2026-12-14T00:30"}
+]
