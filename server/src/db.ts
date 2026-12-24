@@ -1,7 +1,14 @@
 /** The object's SQLite database. Anything read as a whole is kept as JSON in one row, because rows are what the free plan counts. */
 
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+const KV = "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID";
+
+/**
+ * How the database came to look as it does. Number n is at place n - 1 and leads to version n. Never change one that has
+ * been released: add another. The first servers didn't note a version, so the first one also has to work on a database
+ * that has all of it already.
+ */
+export const MIGRATIONS = [
+  `
 CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, json TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS ops (id TEXT PRIMARY KEY, at INTEGER NOT NULL, answer TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS fired (id TEXT PRIMARY KEY, at INTEGER NOT NULL, json TEXT NOT NULL) WITHOUT ROWID;
@@ -28,16 +35,32 @@ CREATE TABLE IF NOT EXISTS browsers (hash TEXT PRIMARY KEY, expires_at INTEGER N
 CREATE TABLE IF NOT EXISTS tries (
   key TEXT PRIMARY KEY, count INTEGER NOT NULL, level INTEGER NOT NULL, locked_until INTEGER NOT NULL, at INTEGER NOT NULL
 ) WITHOUT ROWID;
-`;
+`,
+  // An agent leaves a used refresh token behind every hour, for 60 days. This finds the few that are still good.
+  "CREATE INDEX tokens_good ON tokens (client_id, expires_at) WHERE kind = 'refresh' AND used_at IS NULL",
+];
 
 type Value = string | number | null;
 
 export class Db {
   readonly #sql: SqlStorage;
 
-  constructor(sql: SqlStorage) {
-    this.#sql = sql;
-    sql.exec(SCHEMA);
+  constructor(storage: DurableObjectStorage, migrations = MIGRATIONS) {
+    this.#sql = storage.sql;
+    this.run(KV);
+    // A database from a newer server, after going back to an older one, is left as it is.
+    for (let version = this.version + 1; version <= migrations.length; version++) {
+      // All of a step or nothing, so that one that fails can be tried again.
+      storage.transactionSync(() => {
+        this.#sql.exec(migrations[version - 1]!);
+        this.set("schema", version);
+      });
+    }
+  }
+
+  /** Which migrations it has had. 0 for a new database, and for one from before they were counted. */
+  get version(): number {
+    return this.get<number>("schema") ?? 0;
   }
 
   rows<T>(query: string, ...values: Value[]): T[] {

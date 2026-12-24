@@ -19,6 +19,10 @@ const PHONE_TAG = "phone";
 const KEEP_OPS = 14 * DAY;
 const KEEP_FIRED = 30 * DAY;
 
+/** Asked for with every status, so it has an index of its own: tokens_good. */
+export const SIGNED_IN =
+  "SELECT id, name, last_used FROM clients WHERE id IN (SELECT client_id FROM tokens WHERE kind = 'refresh' AND used_at IS NULL AND expires_at > ?) ORDER BY last_used DESC";
+
 interface SocketState {
   device: string;
   hello: boolean;
@@ -39,7 +43,7 @@ export class Hub extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.db = new Db(ctx.storage.sql);
+    this.db = new Db(ctx.storage);
     this.rules = new Rulebook(this.db);
     const zone = this.db.get<string>("zone");
     this.#zone = isZone(zone) ? zone : "UTC";
@@ -288,10 +292,7 @@ export class Hub extends DurableObject<Env> {
 
   /** Agents that are signed in, last used first. */
   agents(): { id: string; name: string; last_used: number | null }[] {
-    return this.db.rows(
-      "SELECT id, name, last_used FROM clients WHERE id IN (SELECT client_id FROM tokens WHERE kind = 'refresh' AND used_at IS NULL AND expires_at > ?) ORDER BY last_used DESC",
-      clock.now(),
-    );
+    return this.db.rows(SIGNED_IN, clock.now());
   }
 
   status(): Message {
