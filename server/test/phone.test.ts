@@ -433,7 +433,8 @@ describe("laptop activity", () => {
     }
     await until(() => told() === 3);
     expect(phone.heard.at(-2)).toMatchObject({ type: "laptop", intervals: [[NOW, NOW + 5 * MINUTE]] });
-  });
+    // The server collects beats for a second and a half before it tells the phone, three times here.
+  }, 15_000);
 
   it("refuses nonsense", async () => {
     const key = await addLaptop();
