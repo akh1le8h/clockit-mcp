@@ -274,7 +274,7 @@ private fun AppRow(app: Usage.App, part: Float, onClick: (() -> Unit)?) = Row(
         }
         Meter(part, 6.dp)
     }
-    if (onClick != null) Chevron(20.dp) else Box(Modifier.size(20.dp))
+    if (onClick != null) Chevron(20.dp, colors.muted) else Box(Modifier.size(20.dp))
 }
 
 /** The first letter stands in for the app's icon, as in the design. */

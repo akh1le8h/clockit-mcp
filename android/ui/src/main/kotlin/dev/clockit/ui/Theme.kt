@@ -27,8 +27,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 /** The design's colour tokens. */
 @Immutable
@@ -140,7 +140,10 @@ internal val ExtraBold = FontWeight.ExtraBold
 
 private val Leading = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
-/** [leading] is the line height as a multiple of [size]. Without it, the font's own is used, as in the design. */
+/** The line height the font asks for, as a multiple of its size. */
+private const val OWN_LEADING = 1.366f
+
+/** [leading] is the line height as a multiple of [size], rounded to whole units as the design does. Without it, the font's own is used. */
 internal fun manropeStyle(
     size: Int,
     weight: FontWeight,
@@ -150,8 +153,8 @@ internal fun manropeStyle(
     tracking: TextUnit = TextUnit.Unspecified,
 ) = TextStyle(
     color = color, fontSize = size.sp, fontWeight = weight, fontFamily = Manrope, textAlign = align, letterSpacing = tracking,
-    lineHeight = leading?.em ?: TextUnit.Unspecified,
-    lineHeightStyle = if (leading != null) Leading else null,
+    lineHeight = (size * (leading ?: OWN_LEADING)).roundToInt().sp,
+    lineHeightStyle = Leading,
 )
 
 @Composable

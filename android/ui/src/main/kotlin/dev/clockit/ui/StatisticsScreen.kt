@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -321,7 +320,7 @@ private fun TopApps(apps: List<RoutineStats.TopApp>) = Panel(line = colors.borde
         ) {
             Txt(app.name, 13, SemiBold, modifier = Modifier.width(78.dp * scale), maxLines = 1)
             AppBar(app, most, Modifier.weight(1f).clearAndSetSemantics { if (wasted != null) contentDescription = wasted })
-            Txt(if (app.minutes < 60) brief(app.minutes) else short(app.minutes), 13, Bold, colors.text2, Modifier.widthIn(min = 26.dp), align = TextAlign.End)
+            Txt(if (app.minutes < 60) brief(app.minutes) else short(app.minutes), 13, Bold, colors.text2, Modifier.width(44.dp * scale), align = TextAlign.End)
         }
     }
 }

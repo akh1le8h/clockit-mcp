@@ -149,7 +149,7 @@ private fun TabBar(current: Tab) {
                     val selected = tab == current
                     Column(
                         Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(16.dp, 16.dp, 2.dp, 2.dp))
                             .selectable(selected, role = Role.Tab) { open(tab) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),

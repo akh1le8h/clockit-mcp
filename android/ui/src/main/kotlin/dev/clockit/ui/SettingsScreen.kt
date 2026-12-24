@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -214,7 +215,7 @@ private enum class Link { SERVER, LAPTOP, AGENT }
 private enum class About { VERSION, SOURCE }
 
 @Composable
-private fun Section(@StringRes title: Int) = Title(stringResource(title), 13, weight = SemiBold)
+private fun Section(@StringRes title: Int) = Txt(stringResource(title), 13, SemiBold, colors.text2, Modifier.semantics { heading() })
 
 @Composable
 internal fun Accent.label() = stringResource(

@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -44,15 +45,19 @@ fun RingingScreen(ringing: Ringing, now: Long, look: Look = Look(), onDismiss: (
         } else {
             Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    // The bell makes way for the title on small phones and with large text
+                    val bell = maxHeight > 340.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                     Column(
                         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
                     ) {
-                        Box(Modifier.size(132.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
-                            Sym(R.drawable.ic_alarm, size = 40.dp, tint = colors.onAccent)
+                        if (bell) {
+                            Box(Modifier.size(132.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
+                                Sym(R.drawable.ic_alarm, size = 40.dp, tint = colors.onAccent)
+                            }
+                            Gap(16.dp)
                         }
-                        Gap(16.dp)
                         Face(ringing, now)
                     }
                 }
