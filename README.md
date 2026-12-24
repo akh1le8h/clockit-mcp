@@ -194,6 +194,7 @@ Nobody can look it up, but you can set a new one. In the Cloudflare dashboard, o
 
 - Did it reach the phone? The agent says so when it sets a rule, and the app shows the next time.
 - Is a permission missing? See [step 6](#6-give-the-app-its-permissions).
+- Is the alarm volume at 0, or does Do Not Disturb block alarms? Then it only vibrates. Home and your agent warn you about it.
 - Did you force-stop the app? Android then cancels its alarms until you open it again.
 - Was the phone off? An alarm up to 10 minutes late rings when the phone starts. After that, you get a notification that you missed it.
 - Was it a sleep alarm and you were already up and using the phone at the latest time? Then it stays silent on purpose.
