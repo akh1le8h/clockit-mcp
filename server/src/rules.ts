@@ -142,6 +142,8 @@ export function checkRepeat(value: unknown): Repeat {
   return repeat;
 }
 
+const minuteOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
 /** Checks the three parts together and fills in defaults. Throws a Problem that says how to fix it. */
 export function checkParts(parts: { when: unknown; how: unknown; repeat: unknown }): { when: When; how: How; repeat: Repeat } {
   const when = parse(When, withoutNulls(parts.when), "when");
@@ -156,6 +158,10 @@ export function checkParts(parts: { when: unknown; how: unknown; repeat: unknown
     if ((when.from === undefined) !== (when.to === undefined)) throw wrong("when.from and when.to go together: give both or neither.");
     if (when.from !== undefined && when.from >= when.to!) {
       throw wrong("when.from must be earlier than when.to. For an interval over midnight, make two rules.");
+    }
+    const length = when.from === undefined ? 1440 : minuteOf(when.to!) - minuteOf(when.from);
+    if (when.every_min > length) {
+      throw wrong(`when.every_min (${when.every_min}) doesn't fit between ${when.from} and ${when.to}, which is ${length} minutes, so this would never go off.`);
     }
   }
   if (when.type === "window" && how.type !== "mute") throw wrong('A window only goes with how {"type":"mute"}. For a reminder, use when.type time or interval.');

@@ -23,6 +23,36 @@ export function calendarPeriod(period: RoutinePeriod, back: number, now: string)
   return { from: first(months), to: addDays(first(months + 1), -1) };
 }
 
+export type ScreenPeriod = "today" | "yesterday" | "week" | "month" | "3m" | "6m" | "1y";
+
+/**
+ * The same periods as on the phone's Screen time page, so that both show the same numbers: the current calendar week or
+ * month, 13 weeks, 6 or 12 months, all of them ending now. `step` is what one part of it is.
+ */
+export function screenPeriod(period: ScreenPeriod, now: string): { from: string; to: string; step: "day" | "week" | "month" } {
+  if (period === "yesterday") return { from: addDays(now, -1), to: addDays(now, -1), step: "day" };
+  const from = {
+    today: () => now,
+    week: () => calendarPeriod("week", 0, now).from,
+    month: () => calendarPeriod("month", 0, now).from,
+    "3m": () => calendarPeriod("week", 12, now).from,
+    "6m": () => calendarPeriod("month", 5, now).from,
+    "1y": () => calendarPeriod("month", 11, now).from,
+  }[period]();
+  return { from, to: now, step: period === "3m" ? "week" : period === "6m" || period === "1y" ? "month" : "day" };
+}
+
+/** Cuts a stretch of days into days, calendar weeks or calendar months. The first and last may be shorter. */
+export function partsOf(from: string, to: string, step: "day" | "week" | "month"): { from: string; to: string }[] {
+  const parts: { from: string; to: string }[] = [];
+  for (let start = from; start <= to; ) {
+    const end = step === "day" ? start : calendarPeriod(step, 0, start).to;
+    parts.push({ from: start, to: end > to ? to : end });
+    start = addDays(end, 1);
+  }
+  return parts;
+}
+
 export interface Streak {
   habit: string;
   days: number;
@@ -32,28 +62,23 @@ export interface Streak {
 
 export const NO_PHONE_FIRST = "No phone in the first 30 min";
 
-/** Days in a row that have it. `latest` is the newest day that could have it: a day not known yet doesn't end a streak. */
-function streak(habit: string, dates: Set<string>, latest: string): Streak | null {
-  if (!dates.size) return null;
-  const sorted = [...dates].sort();
+/**
+ * Days in a row that have it, up to `end`. As on the phone, the latest run counts if it reaches into the last seven
+ * days, so that a day not sorted yet or a free weekend doesn't hide it.
+ */
+function streak(habit: string, dates: Set<string>, end: string): Streak | null {
   let best = 0;
   let run = 0;
-  let previous = "";
-  for (const date of sorted) {
-    run = previous && addDays(previous, 1) === date ? run + 1 : 1;
+  let last = "";
+  for (const date of [...dates].filter((day) => day <= end).sort()) {
+    run = last && addDays(last, 1) === date ? run + 1 : 1;
     best = Math.max(best, run);
-    previous = date;
+    last = date;
   }
-  return { habit, days: previous >= latest ? run : 0, best, last: previous };
+  return last ? { habit, days: last >= addDays(end, -6) ? run : 0, best, last } : null;
 }
 
-export function streaks(hub: Hub, routines: Map<string, Routine>, facts: Map<string, DayFacts>): Streak[] {
-  const now = today(hub);
-  // Today isn't over, and the agent often sorts yesterday some time today. So a streak still runs when it has the
-  // newest sorted day before today, as long as that is recent.
-  const settled = [...routines.keys()].filter((date) => date < now).at(-1) ?? now;
-  const recent = addDays(now, -2);
-  const latest = settled < recent ? recent : settled;
+export function streaks(routines: Map<string, Routine>, facts: Map<string, DayFacts>, end: string): Streak[] {
   const habits = new Map<string, { name: string; dates: Set<string> }>();
   for (const [date, routine] of routines) {
     for (const block of routine.blocks) {
@@ -67,7 +92,7 @@ export function streaks(hub: Hub, routines: Map<string, Routine>, facts: Map<str
   }
   const quiet = new Set<string>();
   for (const [date, day] of facts) if (day.first_unlock !== null && day.first_30_min_ms < 2 * MINUTE) quiet.add(date);
-  const found = [streak(NO_PHONE_FIRST, quiet, addDays(now, -1)), ...[...habits.values()].map((habit) => streak(habit.name, habit.dates, latest))];
+  const found = [...[...habits.values()].map((habit) => streak(habit.name, habit.dates, end)), streak(NO_PHONE_FIRST, quiet, end)];
   return found.filter((one) => one !== null).sort((a, b) => b.days - a.days || b.best - a.best);
 }
 
@@ -118,15 +143,11 @@ export function routineStats(hub: Hub, period: RoutinePeriod, back: number): Rou
     for (const app of block.apps) wasted.set(app.name, (wasted.get(app.name) ?? 0) + app.wasted);
   }
 
-  const parts: RoutineStats["parts"] = [];
   const last = to < now ? to : now;
-  for (let start = from; start <= last; ) {
-    const end = period === "week" ? start : period === "month" ? calendarPeriod("week", 0, start).to : calendarPeriod("month", 0, start).to;
-    const cut = end > to ? to : end;
-    const some = between(start, cut);
-    parts.push({ from: start, to: cut, sorted_days: some.length, totals: total(some) });
-    start = addDays(cut, 1);
-  }
+  const parts = partsOf(from, last, period === "week" ? "day" : period === "month" ? "week" : "month").map((part) => {
+    const some = between(part.from, part.to);
+    return { ...part, sorted_days: some.length, totals: total(some) };
+  });
 
   return {
     from,
@@ -137,7 +158,7 @@ export function routineStats(hub: Hub, period: RoutinePeriod, back: number): Rou
     per_sorted_day: average(routines),
     before: previous.length ? { ...earlier, sorted_days: previous.length, per_sorted_day: average(previous) } : null,
     planned,
-    streaks: streaks(hub, all, factsBetween(hub, addDays(now, -KEEP_DAYS), now)),
+    streaks: streaks(all, factsBetween(hub, addDays(now, -KEEP_DAYS), now), last),
     top_wasted_apps: [...wasted]
       .filter(([, minutes]) => minutes > 0)
       .sort((a, b) => b[1] - a[1])

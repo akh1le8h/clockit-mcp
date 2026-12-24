@@ -25,8 +25,7 @@ Choices made while building, so nobody has to guess why. Newest at the bottom of
 - **`routine.correct` takes the correction beside `date` or inside `correction`.**
 - **No routine is sent for a day that isn't sorted**, even if it has corrections.
 - **Correcting a missed plan to its own title makes it done.** "I did go to the gym."
-- **`get_screen_time` counts back from today** (`week` is the last 7 days, `month` 30), because a calendar week says little on a Monday. `get_routine_stats` uses calendar periods, and its `offset` 1 is the period before.
-- **A streak still runs when it has the newest sorted day before today**, if that is at most two days ago. Other days without the habit, sorted or not, end it.
+- **`get_screen_time` and streaks count as the app does** (see "Core"), so that the agent and the phone name the same numbers. `offset` 1 in `get_routine_stats` is the period before.
 - **"Remove everything" removes access, not data.** Rules and history stay for the next phone. Deleting the Worker deletes them.
 - **The agent waits for a fresh reading.** `get_calendar`, `get_day` and `get_screen_time` ask a connected phone first, for up to 3 seconds.
 - **Laptop news goes to the phone 1.5 seconds after the last beat**, so that a hundred late ones arrive as one message.

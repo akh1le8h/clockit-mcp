@@ -7,8 +7,8 @@ import { armedOf, firedBetween, lastFired, nextOf } from "../phone.ts";
 import { type Block, CATEGORIES, checkDate, correct, correctionsOf, KINDS, MAX_BLOCKS, RESULTS, type Routine, routineOf, routinesBetween, saveRoutine, type Split } from "../routine.ts";
 import { checkParts, checkRepeat, checkTitle, explain, How, MAX_TITLE, Repeat, type Rule, subtitle, When } from "../rules.ts";
 import { changeSettings, settingsOf, SettingsInput } from "../settings.ts";
-import { recentHabits, routineStats, today } from "../stats.ts";
-import { addDays, calendarDate, fromLocal, isClock, isDate, isLocal, plainDate, plainTime, short, startOf, toClock, toLocal, weekday } from "../time.ts";
+import { partsOf, recentHabits, routineStats, screenPeriod, today } from "../stats.ts";
+import { addDays, calendarDate, daysBetween, fromLocal, isClock, isDate, isLocal, plainDate, plainTime, short, startOf, toClock, toLocal, weekday } from "../time.ts";
 import { clock, HOUR, MINUTE, newId, oneLine, Problem } from "../util.ts";
 
 /** What an agent can do. Descriptions are written for one that has never heard of ClockIt. */
@@ -422,8 +422,6 @@ const getCalendar = tool({
 
 // Screen time
 
-const PERIODS = { today: 1, yesterday: 1, week: 7, month: 30, "3m": 91, "6m": 182, "1y": 365 } as const;
-
 interface AppSum {
   name: string;
   pkg: string;
@@ -440,7 +438,8 @@ function sumApps(facts: Iterable<DayFacts>): AppSum[] {
       apps.set(pkg, { name: name || pkg, pkg, ms: (sum?.ms ?? 0) + ms, opens: (sum?.opens ?? 0) + opens, days: (sum?.days ?? 0) + 1 });
     }
   }
-  return [...apps.values()].sort((a, b) => b.ms - a.ms);
+  // "other" is many small apps, not one big one.
+  return [...apps.values()].sort((a, b) => Number(a.pkg === "other") - Number(b.pkg === "other") || b.ms - a.ms);
 }
 
 function findApps(apps: AppSum[], wanted: string): AppSum[] {
@@ -457,7 +456,7 @@ const appText = (apps: { name: string; minutes: number }[]) => apps.map((app) =>
 const getScreenTime = tool({
   name: "get_screen_time",
   title: "Get screen time",
-  description: `How long the owner used the phone, overall and per app, with unlocks, first unlock and last lock of the day, and laptop time. Pick a period or a date. week is the last 7 days including today, month 30, 3m 91, 6m 182, 1y 365. Averages count only days the phone reported. ${DATA_WARNING}`,
+  description: `How long the owner used the phone, overall and per app, with unlocks, first unlock and last lock of the day, and laptop time. Pick a period or a date. week and month are the current calendar week (from Monday) and month so far, 3m the last 13 weeks, 6m and 1y the last 6 and 12 calendar months, all up to today. Averages count only days the phone reported. ${DATA_WARNING}`,
   input: z.strictObject({
     period: z.enum(["today", "yesterday", "week", "month", "3m", "6m", "1y"]).optional().describe("Default today. Leave it out when you give a date"),
     date: DateInput.optional().describe("One day, like 2026-12-14"),
@@ -467,10 +466,11 @@ const getScreenTime = tool({
   async run(hub, { period, date, app }) {
     if (period && date) throw new Problem("invalid", "Give either period or date, not both.");
     const now = today(hub);
-    const last = date ? dateOf(hub, date) : period === "yesterday" ? addDays(now, -1) : now;
+    const day = date && dateOf(hub, date);
+    const { from, to: last, step } = day ? { from: day, to: day, step: "day" as const } : screenPeriod(period ?? "today", now);
     checkDate(hub, last);
-    const count = date ? 1 : PERIODS[period ?? "today"];
-    const from = addDays(last, 1 - count);
+    const count = daysBetween(from, last) + 1;
+    const single = day !== undefined || period === undefined || period === "today" || period === "yesterday";
     if (last === now) await hub.askPhone("day", now);
     const facts = factsBetween(hub, from, last);
     if (!facts.size) {
@@ -486,7 +486,7 @@ const getScreenTime = tool({
     const apps = (chosen ?? all).slice(0, 15).map((one) => ({ name: one.name, minutes: minutes(one.ms), opens: one.opens, days_used: one.days }));
     const laptop = laptopDays(hub, from, last);
 
-    if (count === 1) {
+    if (single) {
       const day = facts.get(last)!;
       const hours = chosen
         ? Array.from({ length: 24 }, (_, hour) => day.apps.reduce((sum, one) => sum + (picked.has(one.pkg) ? (one.hours_ms?.[hour] ?? 0) : 0), 0))
@@ -517,22 +517,18 @@ const getScreenTime = tool({
       };
     }
 
-    const size = count <= 31 ? 1 : count <= 91 ? 7 : 30;
-    const parts: { from: string; to: string; minutes_per_day: number; days_with_data: number }[] = [];
-    for (let end = last; end >= from; end = addDays(end, -size)) {
-      const first = addDays(end, 1 - size);
-      const start = first < from ? from : first;
-      const some = [...facts].filter(([day]) => day >= start && day <= end);
-      if (some.length) parts.unshift({ from: start, to: end, minutes_per_day: minutes(some.reduce((sum, [, day]) => sum + msOf(day), 0) / some.length), days_with_data: some.length });
-    }
+    const parts = partsOf(from, last, step).flatMap((part) => {
+      const some = [...facts].filter(([day]) => day >= part.from && day <= part.to);
+      return some.length ? [{ ...part, minutes_per_day: minutes(some.reduce((sum, [, day]) => sum + msOf(day), 0) / some.length), days_with_data: some.length }] : [];
+    });
     const perDay = total / facts.size;
     const unlocks = Math.round([...facts.values()].reduce((sum, day) => sum + day.unlocks, 0) / facts.size);
-    const label = (part: (typeof parts)[number]) => (size === 1 ? plainDate(part.from) : `${plainDate(part.from)} to ${plainDate(part.to)}`);
+    const label = (part: (typeof parts)[number]) => (step === "day" ? plainDate(part.from) : `${plainDate(part.from)} to ${plainDate(part.to)}`);
     return {
       text: lines(
         `${what} from ${from} to ${last}: ${short(perDay)} a day on average, ${short(total)} in total. ${facts.size} of ${count} days have data.`,
         !chosen && `${unlocks} unlocks a day.`,
-        `${size === 1 ? "By day" : "A day on average"}: ${parts.map((part) => `${label(part)} ${short(part.minutes_per_day * MINUTE)}`).join(", ")}.`,
+        `${step === "day" ? "By day" : "A day on average"}: ${parts.map((part) => `${label(part)} ${short(part.minutes_per_day * MINUTE)}`).join(", ")}.`,
         !chosen && apps.length > 0 && `Apps in total: ${appText(apps)}.`,
       ),
       data: {

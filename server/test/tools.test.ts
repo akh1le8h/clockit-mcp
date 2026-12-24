@@ -339,12 +339,19 @@ describe("screen time", () => {
     expect(day.text).toContain("Screen time on Sun 13 Dec: 4h 00m.");
     expect(day.data).toMatchObject({ date: "2026-12-13", minutes: 240, unlocks: 38, first_unlock: "2026-12-13T07:00", last_lock: "2026-12-14T00:41", apps: [{ name: "YouTube", minutes: 120, opens: 9 }, { name: "WhatsApp", minutes: 60 }] });
     const week = await use(access_token, "get_screen_time", { period: "week" });
-    expect(week.data).toMatchObject({ from: "2026-12-08", to: "2026-12-14", days_with_data: 3, minutes: 420, minutes_per_day: 140 });
-    const app = await use(access_token, "get_screen_time", { period: "week", app: "youtube" });
+    // It is Monday: the week has only just begun.
+    expect(week.data).toMatchObject({ from: "2026-12-14", to: "2026-12-14", days_with_data: 1, minutes: 60 });
+    const month = await use(access_token, "get_screen_time", { period: "month" });
+    expect(month.data).toMatchObject({ from: "2026-12-01", to: "2026-12-14", days_with_data: 3, minutes: 420, minutes_per_day: 140 });
+    expect(month.data.parts).toHaveLength(3);
+    const quarter = await use(access_token, "get_screen_time", { period: "3m" });
+    expect(quarter.data).toMatchObject({ from: "2026-09-21", parts: [{ from: "2026-12-07", to: "2026-12-13", minutes_per_day: 180, days_with_data: 2 }, { from: "2026-12-14", to: "2026-12-14" }] });
+    expect((await use(access_token, "get_screen_time", { period: "6m" })).data.from).toBe("2026-07-01");
+    const app = await use(access_token, "get_screen_time", { period: "month", app: "youtube" });
     expect(app.data).toMatchObject({ minutes: 360, minutes_per_day: 120 });
     expect((await use(access_token, "get_screen_time", { date: "2026-12-13", app: "youtube" })).data.minutes_by_hour[5]).toBe(5);
     expect((await use(access_token, "get_screen_time", { app: "Chess" })).text).toContain("Used most: YouTube, WhatsApp");
-    expect((await use(access_token, "get_screen_time", { period: "1y" })).data.days_with_data).toBe(3);
+    expect((await use(access_token, "get_screen_time", { period: "1y" })).data).toMatchObject({ from: "2026-01-01", days_with_data: 3 });
     expect((await use(access_token, "get_screen_time", { date: "2026-12-20" })).text).toContain("in the future");
     expect((await use(access_token, "get_screen_time", { date: "2026-12-13", period: "week" })).isError).toBe(true);
   });
@@ -530,14 +537,14 @@ describe("routine", () => {
       top_wasted_apps: [{ name: "YouTube", minutes: 90 }],
     });
     expect(data.streaks).toEqual([
-      { habit: "No phone in the first 30 min", days: 2, best: 2, last: "2026-12-13" },
       { habit: "Gym", days: 2, best: 2, last: "2026-12-13" },
+      { habit: "No phone in the first 30 min", days: 2, best: 2, last: "2026-12-13" },
     ]);
     expect(text).toContain("3 of 7 days are sorted");
     expect((await use(access_token, "get_routine_stats", { period: "week", offset: -1 })).data.from).toBe("2026-12-07");
     expect((await use(access_token, "get_routine_stats", { period: "month" })).data).toMatchObject({ from: "2026-12-01", to: "2026-12-31", sorted_days: 4 });
     expect((await use(access_token, "get_routine_stats", { period: "year" })).data).toMatchObject({ from: "2026-01-01", to: "2026-12-31", parts: expect.any(Array) });
-    travelTo(NOW + 4 * DAY);
+    travelTo(NOW + 6 * DAY);
     const later = await agent();
     expect((await use(later.access_token, "get_routine_stats", {})).data.streaks).toEqual(expect.arrayContaining([expect.objectContaining({ habit: "Gym", days: 0, best: 2 })]));
   });
