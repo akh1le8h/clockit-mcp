@@ -242,6 +242,8 @@ class BehaviourTest {
         assertShown("WhatsApp 11m · YouTube 9m · Chrome 4m")
         assertShown("Laptop")
         assertShown("Gym")
+        // Not just "Personal", which would look like the category
+        assertShown("Calendar: Personal")
         assertGone("Productive")
         assertGone("Wasted")
     }

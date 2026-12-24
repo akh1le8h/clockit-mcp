@@ -261,12 +261,14 @@ private fun RawTimeline(day: RoutineDay) {
     val phone = stringResource(R.string.phone)
     val laptop = stringResource(R.string.laptop)
     val untitled = stringResource(R.string.untitled)
+    // Said in full: a calendar called "Personal" would look like the category
+    val inCalendar = stringResource(R.string.in_calendar)
     val items = remember(day, phone, laptop) {
         val facts = day.facts
         val names = facts?.apps.orEmpty().associate { it.pkg to it.name }
         facts?.sessions.orEmpty().map { Raw(it.from, it.to, BlockKind.PHONE, phone, it.apps(names)) } +
             day.laptop.map { Raw(it.from, it.to, BlockKind.WORK, laptop, null) } +
-            day.events.filter { !it.declined }.map { Raw(it.start, it.end, BlockKind.OTHER, it.title.ifBlank { untitled }, it.calendar, it.allDay) }
+            day.events.filter { !it.declined }.map { Raw(it.start, it.end, BlockKind.OTHER, it.title.ifBlank { untitled }, it.calendar?.takeIf(String::isNotBlank)?.let { name -> inCalendar.format(name) }, it.allDay) }
     }.sortedWith(compareBy<Raw> { !it.allDay }.thenBy { it.from })
     if (items.isEmpty()) {
         Notice(R.drawable.ic_routine, stringResource(R.string.nothing_measured), stringResource(R.string.nothing_measured_text))
