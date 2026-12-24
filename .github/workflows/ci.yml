@@ -6,18 +6,78 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.sha }}
 jobs:
-  probe:
+  server:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Android tools on the runner
-        run: |
-          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
-          java -version 2>&1; gradle --version | head -5; kotlin -version || true
-          for a in com/android/application/com.android.application.gradle.plugin androidx/compose/compose-bom androidx/room/room-runtime androidx/activity/activity-compose androidx/work/work-runtime androidx/camera/camera-core androidx/lifecycle/lifecycle-runtime-compose androidx/navigation/navigation-compose androidx/core/core-ktx androidx/datastore/datastore-preferences com/google/mlkit/barcode-scanning androidx/navigation3/navigation3-ui; do
-            echo "$a $(curl -s https://dl.google.com/dl/android/maven2/$a/maven-metadata.xml | grep -oE '<(release|latest)>[^<]+|<version>[^<]+' | sed 's/<[a-z]*>//' | grep -vE 'alpha|beta|rc' | tail -2 | tr '\n' ' ')"
-          done
-      - run: echo hello > probe.txt
+      - id: has
+        run: test -f server/package-lock.json && echo "yes=true" >> "$GITHUB_OUTPUT" || echo "No server yet"
+      - if: steps.has.outputs.yes
+        uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
+      - if: steps.has.outputs.yes
+        working-directory: server
+        run: npm ci && npm run typecheck && npm test
+
+  laptop:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, macos-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Tests
+        shell: bash
+        run: if [ -d laptop ]; then python -m unittest discover -s laptop -v; fi
+
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: android
+        run: ./gradlew -p core test --console=plain
+
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --console=plain
       - uses: actions/upload-artifact@v4
-        with: { name: probe, path: probe.txt, retention-days: 1 }
+        with:
+          name: clockit-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Unit tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --continue --console=plain
+      - name: Lint
+        if: ${{ !cancelled() }}
+        working-directory: android
+        run: ./gradlew :app:lintDebug --console=plain
+      - name: Print failed tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as E
+          for f in glob.glob('android/*/build/test-results/**/*.xml', recursive=True):
+              for c in E.parse(f).getroot().iter('testcase'):
+                  for x in list(c.findall('failure')) + list(c.findall('error')):
+                      print('FAILED', c.get('classname'), c.get('name')); print((x.text or '')[:2500])
+          PY
