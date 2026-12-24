@@ -247,6 +247,65 @@ class SchedulerTest {
         assertEquals(at("2026-12-15T07:00"), phone.alarms.rule("a")!!.at)
     }
 
+    @Test fun `a sleep alarm whose old time passed while the phone was off still rings at its real time`() = runBlocking {
+        val phone = Phone("2026-12-13T22:45")
+        phone.store.setPaired()
+        phone.sources.phone = listOf(use("2026-12-13T20:00", "2026-12-14T00:30"))
+        phone.rules(alarm("s", whenPart = sleep))
+        assertEquals("in use until now, as far as was known", at("2026-12-14T06:45"), phone.alarms.rule("s")!!.at)
+        // Off from shortly before to half an hour after that.
+        phone.device.now = at("2026-12-14T07:15")
+        phone.restart()
+        phone.until("2026-12-14T08:29")
+        assertTrue(phone.ringer.ringing.isEmpty())
+        assertTrue(phone.notices.missed.isEmpty())
+        phone.until("2026-12-14T08:30")
+        assertEquals(1, phone.ringer.ringing.size)
+        assertEquals(listOf("rang s"), phone.reports())
+    }
+
+    @Test fun `the same for an event that moved to a later time`() = runBlocking {
+        val phone = Phone()
+        fun event(from: String) = CalendarEvent("1", "", at(from), at(from) + minutes(30))
+        phone.store.putEvents(listOf(event("2026-12-14T08:00")))
+        phone.rules(alarm("e", whenPart = When.Event(60)))
+        assertEquals(at("2026-12-14T07:00"), phone.alarms.rule("e")!!.at)
+        phone.store.putEvents(listOf(event("2026-12-14T11:00")))
+        phone.device.now = at("2026-12-14T07:30")
+        phone.restart()
+        phone.until("2026-12-14T10:00")
+        assertEquals(1, phone.ringer.ringing.size)
+        assertTrue(phone.notices.missed.isEmpty())
+    }
+
+    @Test fun `a new time zone that jumps over an alarm doesn't swallow it`() = runBlocking {
+        val hourAhead = java.time.ZoneId.of("GMT+06:30")
+        val phone = Phone("2026-12-14T06:30")
+        phone.store.setPaired()
+        phone.rules(alarm("a"), alarm("skipped", skip = "2026-12-14"))
+        phone.device.zone = hourAhead
+        phone.scheduler.startOver()
+        assertEquals("half past seven there", listOf("a"), phone.notices.missed)
+        assertEquals(listOf("missed a"), phone.reports())
+        phone.scheduler.startOver()
+        assertEquals("said once", 1, phone.notices.missed.size)
+        // Only a short visit of the network's clock: it's half past six again.
+        phone.device.zone = ZONE
+        phone.scheduler.startOver()
+        phone.until("2026-12-14T07:00")
+        assertEquals(listOf("a"), phone.ringer.ringing.map { it.ruleId })
+    }
+
+    @Test fun `an alarm that a new time zone passed by a few minutes rings`() = runBlocking {
+        val phone = Phone("2026-12-14T06:05")
+        phone.rules(alarm("a"))
+        phone.device.zone = java.time.ZoneId.of("GMT+06:30")
+        phone.scheduler.startOver()
+        phone.until("2026-12-14T06:05")
+        assertEquals(1, phone.ringer.ringing.size)
+        assertTrue(phone.notices.missed.isEmpty())
+    }
+
     /** Android starts the process to deliver the alarm. The application sets all alarms while the receiver deals with this one. */
     @Test fun `a process started by the alarm itself rings exactly once`() = runBlocking {
         repeat(20) { round ->
@@ -296,6 +355,34 @@ class SchedulerTest {
         phone.scheduler.dismiss()
         assertEquals(listOf("rang a", "snoozed a", "dismissed a"), phone.reports())
         assertNull(phone.alarms.set[Slot.Snooze])
+    }
+
+    @Test fun `a second snooze doesn't put off the first`() = runBlocking {
+        val phone = Phone()
+        phone.rules(alarm("a", snooze = 10), alarm("b", "07:05", snooze = 60))
+        phone.until("2026-12-14T07:00")
+        phone.scheduler.snooze()
+        phone.until("2026-12-14T07:05")
+        assertEquals(listOf("b"), phone.ringer.ringing.map { it.ruleId })
+        phone.scheduler.snooze()
+        assertEquals(at("2026-12-14T07:10"), phone.alarms.set[Slot.Snooze]!!.at)
+        phone.until("2026-12-14T07:10")
+        assertEquals(listOf("a"), phone.ringer.ringing.map { it.ruleId })
+        phone.scheduler.dismiss()
+        phone.until("2026-12-14T08:05")
+        assertEquals(listOf("b"), phone.ringer.ringing.map { it.ruleId })
+    }
+
+    @Test fun `a snooze that can't be written down still rings again`() = runBlocking {
+        val phone = Phone()
+        phone.rules(alarm("a", title = "Up"))
+        phone.until("2026-12-14T07:00")
+        // As on a phone whose storage is full.
+        phone.db.openHelper.writableDatabase.execSQL("PRAGMA query_only = 1")
+        phone.scheduler.snooze()
+        assertTrue(phone.ringer.ringing.isEmpty())
+        phone.until("2026-12-14T07:10")
+        assertEquals(listOf("Up"), phone.ringer.ringing.map { it.title })
     }
 
     @Test fun `a snooze can be taken back`() = runBlocking {
@@ -439,6 +526,7 @@ class SchedulerTest {
         assertEquals(1, phone.ringer.ringing.size)
         assertEquals(listOf("later"), phone.notices.shown.map { it.title })
         assertTrue("suppressed n muted" in phone.reports())
+        assertEquals("the next one, not this morning's", at("2026-12-15T06:30"), phone.store.dao.armed("q")!!.at)
     }
 
     @Test fun `phone use is counted without watching the screen`() = runBlocking {

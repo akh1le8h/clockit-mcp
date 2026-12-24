@@ -44,8 +44,9 @@ fun minutes(n: Int) = n * 60_000L
 class FakeDevice(@Volatile var now: Long) : Device {
     @Volatile var locked = true
     @Volatile var open = true
+    @Volatile var zone: ZoneId = ZONE
     override fun now() = now
-    override fun zone() = ZONE
+    override fun zone() = zone
     override fun locked() = locked
     override fun storageOpen() = open
 }

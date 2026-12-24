@@ -11,6 +11,7 @@ import dev.clockit.app.data.Ring
 import dev.clockit.app.data.Store
 import dev.clockit.core.Decision
 import dev.clockit.core.During
+import dev.clockit.core.Engine
 import dev.clockit.core.How
 import dev.clockit.core.Interval
 import dev.clockit.core.Next
@@ -122,14 +123,18 @@ class Scheduler(
     private suspend fun row(rule: Rule, before: Armed?, world: World, arrived: Boolean): Armed {
         val now = world.now
         val on = rule.enabled && rule.status == RuleStatus.ACTIVE
-        // Went off, or should have, and hasn't been dealt with yet.
-        if (on && before?.at != null && (before.at <= now || rule.id in busy)) return before.copy(version = rule.version)
+        // Went off, or should have, and hasn't been dealt with yet. Quiet times don't go off.
+        if (on && rule.how !is How.Mute && before?.at != null && (before.at <= now || rule.id in busy)) return before.copy(version = rule.version)
 
         if (rule.`when` is When.Interval) {
             if (!on) dao.deleteCount(rule.id) else if (rule.id !in world.countFrom) dao.putCount(CountFrom(rule.id, now))
         }
         return try {
             val next = brain.next(rule, world)
+            if (on) passed(rule, before, next, world)?.let { time ->
+                if (now - time <= LATE) return before!!.copy(at = time)
+                tellMissed(rule, before!!.date!!, time)
+            }
             if (on && arrived && next.note == FINISHED) tellIfTooLate(rule, world)
             forgetSkip(rule)
             // Never in a circle: something that would go off now, although it has just been dealt with, waits a minute.
@@ -140,6 +145,21 @@ class Scheduler(
             currentCoroutineContext().ensureActive()
             broken(rule, before, now, e)
         }
+    }
+
+    /**
+     * A change of time zone can carry the phone past an alarm that was still ahead. This is the time it had here. It isn't
+     * noted as done, because the zone may jump back, and then the alarm is ahead again.
+     */
+    private fun passed(rule: Rule, before: Armed?, next: Next, world: World): Long? {
+        val date = before?.takeIf { it.at != null && it.version == rule.version }?.date?.let(LocalDate::parse) ?: return null
+        val open = date != next.date && rule.skipDate != date.toString() && date !in world.done[rule.id].orEmpty() && Engine.applies(rule.repeat, date)
+        return if (open) brain.time(rule, date, world)?.takeIf { it <= world.now } else null
+    }
+
+    private suspend fun tellMissed(rule: Rule, date: String, at: Long) {
+        store.queueFired(rule.id, at, date, "missed")
+        notices.missed(rule.title, at)
     }
 
     private fun broken(rule: Rule, before: Armed?, now: Long, error: Throwable): Armed {
@@ -281,14 +301,15 @@ class Scheduler(
         val counts = rule.`when` is When.Interval
 
         if (now - at > LATE) {
-            dao.deleteArmed(ruleId)
-            if (counts) return
-            store.transaction {
+            // It was set for what was known then. Since, the owner may have gone on using the phone, or the event has moved.
+            val time = if (counts) null else attempt("When it should have rung") { brain.time(rule, date, world(now)) }
+            if (time == null || now - time > LATE) {
+                dao.deleteArmed(ruleId)
+                if (counts) return
                 dao.putDone(listOf(Done(ruleId, date.toString())))
-                store.queueFired(ruleId, at, date.toString(), "missed")
+                tellMissed(rule, date.toString(), time ?: at)
+                return
             }
-            notices.missed(rule.title, at)
-            return
         }
 
         val world = world(now)
@@ -333,8 +354,12 @@ class Scheduler(
                 }
             }
         }
-        if (payload.rings) ringer.ring(dao.rings().filter { !it.snoozed }) else notices.remind(payload)
+        answered -= rule.id to date
+        if (payload.rings) ringer.ring(loud()) else notices.remind(payload)
     }
+
+    /** What should be ringing. An alarm the owner has just answered may still be in the database. */
+    private suspend fun loud() = dao.rings().filter { !it.snoozed && it.key !in answered }
 
     // Repeating notifications
 
@@ -407,11 +432,16 @@ class Scheduler(
             set.remove(Slot.Snooze)
             val now = device.now()
             val due = dao.rings().filter { it.snoozed && it.at <= now + 1_000 }
-            if (due.isEmpty()) return@withLock
+            if (due.isEmpty()) {
+                // The snooze couldn't be noted down, on a full phone for example. The alarm still has to come back.
+                if (answered.remove(payload.ruleId to payload.date)) ringer.ring(ringer.ringing + ring(payload))
+                return@withLock
+            }
             val (late, ready) = due.partition { now - it.at > LATE }
             late.forEach { unanswered(it) }
             dao.putRings(ready.map { it.copy(snoozed = false, at = now) })
-            if (ready.isNotEmpty()) ringer.ring(dao.rings().filter { !it.snoozed })
+            answered -= ready.map { it.key }.toSet()
+            if (ready.isNotEmpty()) ringer.ring(loud())
         }
     }
 
@@ -437,6 +467,8 @@ class Scheduler(
         // First of all the system alarm, so that it rings again even if the rest fails.
         ringer.ringing.firstOrNull()?.let { alarms.ring(Slot.Snooze, until, Payload.of(it)) }
         answer { ring ->
+            // The system alarm just set may have taken the place of an earlier one, for another alarm that was snoozed before.
+            set.remove(Slot.Snooze)
             dao.putRings(listOf(ring.copy(snoozed = true, at = until)))
             store.queueFired(ring.ruleId, now, ring.date, "snoozed")
         }

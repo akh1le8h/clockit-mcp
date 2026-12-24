@@ -15,6 +15,7 @@ import java.time.LocalDate
 interface Brain {
     fun next(rule: Rule, world: World): Next = Engine.next(rule, world)
     fun decide(rule: Rule, date: LocalDate, world: World, phoneLocked: Boolean): Decision = Engine.decide(rule, date, world, phoneLocked)
+    fun time(rule: Rule, date: LocalDate, world: World): Long? = Engine.time(rule, date, world)
     fun settles(rule: Rule, date: LocalDate, world: World): Set<String> = Engine.settles(rule, date, world)
     fun mutedBy(world: World): Rule? = Engine.mutedBy(world)
     fun asleepSince(now: Long, phone: List<Interval>, laptop: List<Interval>): Long? = Engine.asleepSince(now, phone, laptop)
