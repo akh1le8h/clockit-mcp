@@ -153,7 +153,7 @@ class Connector(
                 var due = 0
                 for (event in batch) {
                     when (event) {
-                        Event.Open -> socket.send(sync.hello(session))
+                        Event.Open -> socket.send(sync.hello())
                         is Event.Text -> if (event.text == "pong") { pongs = pings; sync.heard(session) } else messages += Wire.decode(event.text)
                         Event.Changed -> Unit
                         Event.Ping -> if (session.greeted && pongs == pings) {
@@ -211,7 +211,7 @@ class Connector(
             val messages = extra + sync.waiting(session)
             if (round > 0 && messages.isEmpty()) return@withLock true
             val answer = try {
-                post(account, listOf(sync.hello(session)) + messages)
+                post(account, listOf(sync.hello()) + messages)
             } catch (e: IOException) {
                 Log.i("No answer to a sync: ${e.javaClass.simpleName}")
                 return@withLock false

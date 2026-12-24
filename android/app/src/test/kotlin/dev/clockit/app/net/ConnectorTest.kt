@@ -307,23 +307,6 @@ class ConnectorTest {
         assertNull(prefs.calendarWaits())
     }
 
-    @Test fun `an older list that arrives last is passed over`() = runBlocking {
-        phone.store.replaceRules(7, listOf(alarm("a")))
-        val slow = Sync.Session()
-        sync.hello(slow)
-        val quick = Sync.Session()
-        sync.hello(quick)
-        sync.receive(listOf(Wire.decode(rules(9, "a", version = 3))), quick)
-        sync.receive(listOf(Wire.decode(rules(8, "a", version = 2))), slow)
-        assertEquals(9L, phone.store.rev())
-        assertEquals(3, phone.store.rules()[0].version)
-        // A server that has started over counts from the beginning.
-        val anew = Sync.Session()
-        sync.hello(anew)
-        sync.receive(listOf(Wire.decode(rules(1))), anew)
-        assertEquals(1L, phone.store.rev())
-    }
-
     @Test fun `a failed round changes nothing`() = runBlocking {
         phone.store.replaceRules(7, listOf(alarm("a")))
         server.enqueue(MockResponse.Builder().code(500).build())

@@ -41,8 +41,6 @@ class Sync(
         internal var todaySentAt = 0L
         /** The reading of the calendar this connection has carried. */
         internal var calendar: Long? = null
-        /** The rules we said we have. */
-        internal var rev: Long? = null
         /** There is more waiting than fitted into one round. It follows when this round is acknowledged. */
         var more = false
             internal set
@@ -51,10 +49,7 @@ class Sync(
             internal set
     }
 
-    suspend fun hello(session: Session = Session()): String {
-        session.rev = store.rev()
-        return Wire.encode(ToServer.Hello(appVersion, store.revFor(build), device.zone().id, permissions()))
-    }
+    suspend fun hello(): String = Wire.encode(ToServer.Hello(appVersion, store.revFor(build), device.zone().id, permissions()))
 
     /** What waits and hasn't been sent on this connection yet, as much as goes into one round. */
     suspend fun waiting(session: Session): List<String> = buildList {
@@ -108,7 +103,7 @@ class Sync(
             attempt("A message from the server") {
                 when (message) {
                     is ToPhone.Welcome -> session.greeted = true
-                    is ToPhone.Rules -> if (outrun(message.rev, session)) Log.i("Newer rules are here already") else {
+                    is ToPhone.Rules -> {
                         arrived += store.replaceRules(message.rev, message.rules, build)
                         rearm = true
                     }
@@ -141,13 +136,6 @@ class Sync(
         if (rearm) attempt("Setting the alarms after a change") { scheduler.rearm(arrived) }
         if (session.greeted && messages.isNotEmpty()) heard(session)
         return replies
-    }
-
-    /** The socket and `/api/sync` may be answered at the same time, and the older list may be the last to arrive. */
-    private suspend fun outrun(rev: Long, session: Session): Boolean {
-        val ours = store.rev()
-        // Unless it's the answer to our hello: then the server has started over.
-        return session.rev != null && ours != session.rev && rev < ours
     }
 
     /** A sign of life from the server. What was sent before it has arrived. */
