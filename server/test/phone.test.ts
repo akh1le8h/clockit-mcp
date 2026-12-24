@@ -281,6 +281,19 @@ describe("the socket", () => {
     expect((await phone.next("ack")).ok).toBe(true);
   });
 
+  it("gets the new state before the ack, because the ack ends its own copy of the change", async () => {
+    const { key } = await pairPhone();
+    const phone = await connect(key);
+    phone.send(hello());
+    await phone.next("laptop");
+    const before = phone.heard.length;
+    phone.send(op("rule.create", { id: "r_1", prompt: "x", repeat: { type: "daily" } }));
+    await phone.next("ack");
+    phone.send(op("settings.set", { weekly_report: true }));
+    await phone.next("ack");
+    expect(types(phone.heard.slice(before))).toEqual(["rules", "ack", "settings", "ack"]);
+  });
+
   it("hears at once what others change", async () => {
     const { key } = await pairPhone();
     const phone = await connect(key);

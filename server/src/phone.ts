@@ -228,7 +228,7 @@ function op(hub: Hub, message: Record<string, unknown>): void {
       const date = data.skip_date ?? null;
       if (date !== null && !isDate(date)) throw new Problem("invalid", "skip_date must be a date or null.");
       // The phone forgets a skip once its day is over. If it was offline then, this may arrive after a newer skip, which stays.
-      // It has to be refused: the phone lays an op that was accepted over the rules it has just been sent.
+      // It is refused, so that the phone drops it and follows the rules as they are here.
       if (date === null && typeof message.at === "number" && message.at < (hub.rules.skippedAt(id()) ?? 0)) {
         throw new Problem("outdated", "Another day has been skipped since.");
       }
