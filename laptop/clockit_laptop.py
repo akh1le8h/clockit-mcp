@@ -41,6 +41,7 @@ PLATFORM = sys.platform
 
 BEAT = 60  # seconds between looks, and how recent the last input must be
 SLEPT = 60  # a look this much later than planned means the laptop was asleep
+LONG_LOOK = 5 * 60  # sending can take this long. More means the laptop was asleep meanwhile
 LONGEST = 12 * 60 * 60  # the server counts at most this much of one stretch
 KEPT = 48 * 60 * 60  # and forgets what is older than this
 MOST = 100  # undelivered stretches to remember
@@ -203,6 +204,12 @@ class Heart:
             self._deliver(now, *self._undelivered[0])
             self._delivered = self._undelivered.pop(0)[1]
         return "sent"
+
+    def took(self, seconds):
+        """How long the last look took. Without a network, looking up the server's address
+        alone can take over a minute, and that isn't sleep. Hours are: the lid was closed."""
+        if 0 < seconds < LONG_LOOK:
+            self._last_look += seconds
 
     def _note(self, now, idle):
         if idle is not None and idle < BEAT:
@@ -642,13 +649,15 @@ def loop(server, laptop, log, stay=lambda: True, sleep=time.sleep, clock=time.ti
         except Unavailable as error:
             idle = None
             log.change("Can't tell whether the laptop is in use (%s). Trying again every minute." % error)
+        started = clock()
         try:
-            result = heart.look(clock(), idle)
+            result = heart.look(started, idle)
             if result == "sent":
                 log.change("Connected.")
             log.detail("%s (last input %s)" % (result, "unknown or locked" if idle is None else "%d s ago" % idle))
         except SendError as error:
             log.change("%s. Trying again later." % str(error).rstrip("."))
+        heart.took(clock() - started)
         sleep(BEAT)
 
 

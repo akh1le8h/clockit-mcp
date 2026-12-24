@@ -404,6 +404,40 @@ class Loop(WithServer):
         self.assertIn("Connected", self.output)
 
 
+class SlowSending(unittest.TestCase):
+    def covered(self, takes, rounds=30):
+        """Use without a break. All but the last try fail, after `takes` seconds each."""
+        now, sent, turn = [T0], [], [0]
+
+        class Server:
+            def send(self, body):
+                if turn[0] < rounds:
+                    now[0] += takes
+                    raise laptop.SendError("Can't reach the server")
+                sent.append(body)
+
+        def stay():
+            turn[0] += 1
+            return turn[0] <= rounds + 10 and not sent
+
+        def sleep(seconds):
+            now[0] += seconds
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            laptop.loop(Server(), Script([0] * (rounds + 10)), laptop.Log(), stay, sleep, lambda: now[0])
+        (beat,) = sent
+        return beat.get("since", beat["at"]) / 1000 - T0, now[0] - T0
+
+    def test_a_slow_network_is_not_sleep(self):
+        since, end = self.covered(90)
+        self.assertEqual(since, 0)
+        self.assertGreater(end, 30 * 60)
+
+    def test_sleep_while_sending_is_sleep(self):
+        since, _ = self.covered(3 * 3600)
+        self.assertGreater(since, 3 * 3600)
+
+
 class Once(WithServer):
     def test_messages(self):
         self.assertIn("Sent.", laptop.once(self.server, Script([5])))
