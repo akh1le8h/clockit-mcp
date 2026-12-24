@@ -498,6 +498,22 @@ describe("routine", () => {
     expect(routine.corrections).toEqual([{ id: "c_1", from: at("2026-12-13T10:00"), to: at("2026-12-13T10:30"), title: "Videos", category: "wasted", at: NOW }]);
   });
 
+  it("gives every piece an id of its own, however often a block is cut", async () => {
+    const { key } = await pairPhone();
+    await sync(key, []);
+    const { access_token } = await agent();
+    await use(access_token, "save_routine", { date: "yesterday", blocks: [{ from: "08:00", to: "12:00", title: "Work", kind: "work", split: { productive: 200 } }] });
+    for (const [from, to] of [["10:00", "10:10"], ["09:00", "09:10"], ["11:00", "11:10"], ["08:30", "08:40"]]) {
+      await use(access_token, "correct_routine", { date: "yesterday", from, to, title: "Break", category: "personal" });
+    }
+    const { routineOf } = await import("../src/routine.ts");
+    const { blocks, totals } = await inHub((hub) => routineOf(hub, "2026-12-13")!);
+    expect(blocks).toHaveLength(9);
+    expect(new Set(blocks.map((block) => block.id)).size).toBe(9);
+    expect(totals.personal).toBe(40);
+    expect(Math.abs(totals.productive - (200 * 200) / 240)).toBeLessThan(3);
+  });
+
   it("recategorises a whole block and keeps what else is known about it", async () => {
     const { key } = await pairPhone();
     await sync(key, []);

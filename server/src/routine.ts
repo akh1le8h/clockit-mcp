@@ -88,6 +88,14 @@ function shrink(block: Block, from: number, to: number): Block {
   return { ...block, from, to, split, apps };
 }
 
+/** The phone finds a block by its id, so the pieces of one that is cut again and again need different ones. */
+function freeId(blocks: Block[], id: string): string {
+  for (let number = 2; ; number++) {
+    const free = `${id.slice(0, 59)}_${number}`;
+    if (!blocks.some((block) => block.id === free)) return free;
+  }
+}
+
 function layOne(blocks: Block[], correction: Correction): Block[] {
   const { from, to, title, category } = correction;
   const exact = blocks.find((block) => block.from === from && block.to === to);
@@ -118,7 +126,7 @@ function layOne(blocks: Block[], correction: Correction): Block[] {
       const shorter = pieces[0]!.to - pieces[0]!.from < pieces[1]!.to - pieces[1]!.from ? pieces[0]! : pieces[1]!;
       shorter.plan = null;
       shorter.habit = null;
-      pieces[1]!.id = `${other.id.slice(0, 61)}_2`;
+      pieces[1]!.id = freeId(blocks, other.id);
     }
     return pieces;
   });
@@ -178,7 +186,7 @@ export function saveRoutine(hub: Hub, date: string, blocks: Omit<Block, "id" | "
     if (isSleep(block.title) || (block.habit !== null && isSleep(block.habit))) {
       throw wrong("is about sleep. Time asleep isn't a block: leave it out and start with the first thing after waking up.");
     }
-    if (block.to <= block.from) throw wrong("must end after it starts.");
+    if (block.to <= block.from) throw wrong("must end after it starts. The end of the day is 24:00.");
     if (block.from < start || block.to > end) throw wrong(`must be inside ${date}, from ${date}T00:00 to ${addDays(date, 1)}T00:00. Cut it at midnight.`);
     if (block.from > now) throw wrong("is in the future. Only sort what has happened.");
     const before = blocks[index - 1];
