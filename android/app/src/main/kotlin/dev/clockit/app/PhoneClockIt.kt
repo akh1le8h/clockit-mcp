@@ -230,7 +230,7 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
             val account = outcome.account ?: return outcome.result
             graph.connector.stop()
             val before = graph.prefs.link.first().server
-            // Reports and changes meant for another server are nothing to this one. New rules the owner typed are.
+            // Rules, reports and changes that belong to another server are nothing to this one.
             if (before != null && before != account.server) forgetServer(keepRules = false)
             graph.prefs.pair(account)
             store.setPaired()

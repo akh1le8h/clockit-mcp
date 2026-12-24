@@ -9,9 +9,11 @@ import dev.clockit.core.Wire
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,12 +40,14 @@ class Connector(
     private val backoff: Backoff = Backoff(),
     private val onTooOld: () -> Unit = {},
     private val pingEvery: Long = 4 * 60_000,
+    private val pongWithin: Long = 20_000,
 ) {
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected
 
     private var job: Job? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val checks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val http = Mutex()
 
     /** Connects and stays connected until [stop], or until the server no longer knows this phone. */
@@ -68,7 +72,11 @@ class Connector(
     }
 
     /** The network is back or the app was opened: no reason to wait any longer. */
-    fun poke() { wake.trySend(Unit) }
+    fun poke() {
+        wake.trySend(Unit)
+        // After a change of network, a dead socket looks alive until somebody asks.
+        checks.tryEmit(Unit)
+    }
 
     private enum class End { LOST, REJECTED, TOO_OLD }
 
@@ -104,18 +112,20 @@ class Connector(
         class Closed(val end: End) : Event
         data object Changed : Event
         data object Ping : Event
+        /** The answer to a ping should be here by now. */
+        class Deadline(val ping: Int) : Event
     }
 
     private suspend fun hold(account: Account, session: Sync.Session): End = coroutineScope {
         val events = Channel<Event>(Channel.UNLIMITED)
         val request = Request.Builder().url(account.server + "/api/ws").header("Authorization", "Bearer ${account.key}").build()
         val socket = client.newWebSocket(request, Listener(events))
-        val helpers = listOf(
-            launch { changes.collect { events.trySend(Event.Changed) } },
-            launch { while (true) { delay(pingEvery); events.trySend(Event.Ping) } },
-        )
+        launch { changes.collect { events.trySend(Event.Changed) } }
+        launch { while (true) { delay(pingEvery); events.trySend(Event.Ping) } }
+        launch { checks.collect { events.trySend(Event.Ping) } }
         try {
-            var pongMissing = false
+            var pings = 0
+            var pongs = 0
             var end: End? = null
             while (end == null) {
                 val batch = ArrayList<Event>()
@@ -123,19 +133,23 @@ class Connector(
                 while (true) batch += events.tryReceive().getOrNull() ?: break
 
                 val messages = ArrayList<ToPhone>()
+                var due = 0
                 for (event in batch) {
                     when (event) {
                         Event.Open -> socket.send(sync.hello())
-                        is Event.Text -> if (event.text == "pong") { pongMissing = false; sync.heard() } else messages += Wire.decode(event.text)
+                        is Event.Text -> if (event.text == "pong") { pongs = pings; sync.heard() } else messages += Wire.decode(event.text)
                         Event.Changed -> Unit
-                        Event.Ping -> {
-                            if (pongMissing) end = End.LOST
-                            pongMissing = true
+                        Event.Ping -> if (session.greeted && pongs == pings) {
+                            val ping = ++pings
                             socket.send("ping")
+                            launch { delay(pongWithin); events.trySend(Event.Deadline(ping)) }
                         }
+                        is Event.Deadline -> due = event.ping
                         is Event.Closed -> end = event.end
                     }
                 }
+                // Only now, because the answer may be in the same batch.
+                if (pongs < due && end == null) end = End.LOST
                 sync.receive(messages, session).forEach(socket::send)
                 if (session.greeted && end == null) {
                     _connected.value = true
@@ -144,7 +158,7 @@ class Connector(
             }
             end
         } finally {
-            helpers.forEach { it.cancel() }
+            coroutineContext.cancelChildren()
             socket.cancel()
         }
     }

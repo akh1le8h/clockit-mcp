@@ -53,7 +53,7 @@ class ConnectorTest {
     private var reading: PhoneCalendar.Reading? = null
     private val days = DayKeeper(history, phone.store, phone.device, { _, _ -> null }, { emptySet() }, { it })
     private val sync = Sync(phone.store, history, prefs, phone.scheduler, days, { reading }, { mapOf("usage" to true) }, phone.device, "0.1.0", 5)
-    private val connector = Connector(Http.client(), prefs, sync, phone.scheduler.changes, scope, onTooOld = { tooOld++ })
+    private val connector = Connector(Http.client(), prefs, sync, phone.scheduler.changes, scope, onTooOld = { tooOld++ }, pongWithin = 300)
 
     @Before fun start() = runBlocking {
         server.start()
@@ -68,11 +68,12 @@ class ConnectorTest {
     }
 
     /** The server's end of a socket. */
-    private inner class Line(private val hello: List<String> = listOf(WELCOME), private val acks: Boolean = true) : WebSocketListener() {
+    private inner class Line(private val hello: List<String> = listOf(WELCOME), private val acks: Boolean = true, private val pongs: Boolean = true) : WebSocketListener() {
         val heard = CopyOnWriteArrayList<JsonObject>()
         @Volatile var socket: WebSocket? = null
         override fun onOpen(webSocket: WebSocket, response: Response) { socket = webSocket }
         override fun onMessage(webSocket: WebSocket, text: String) {
+            if (text == "ping") { if (pongs) webSocket.send("pong"); return }
             val message = Store.parse(text)
             heard += message
             if (type(message) == "hello") hello.forEach(webSocket::send)
@@ -146,6 +147,19 @@ class ConnectorTest {
         eventually("connected") { connector.connected.value }
         first.socket!!.close(1011, "broke")
         eventually("connected again") { second.types().contains("armed") && connector.connected.value }
+    }
+
+    @Test fun `a socket that no longer answers is given up`() = runBlocking {
+        expect(Line(pongs = false))
+        val second = expect(Line())
+        connector.start()
+        eventually("connected") { connector.connected.value }
+        // The network has changed, for example.
+        connector.poke()
+        eventually("connected again") { "armed" in second.types() && connector.connected.value }
+        connector.poke()
+        kotlinx.coroutines.delay(600)
+        assertTrue("this one answers", connector.connected.value)
     }
 
     @Test fun `a phone the server no longer knows keeps its alarms and stops asking`() = runBlocking {

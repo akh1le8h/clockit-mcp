@@ -14,12 +14,18 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import dev.clockit.app.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
@@ -42,9 +48,14 @@ class AlarmSound(private val context: Context, private val scope: CoroutineScope
             var voice: Voice? = null
             try {
                 attemptQuietly { audio.requestAudioFocus(focus) }
-                voice = ringtone() ?: beep()
+                voice = promptly() ?: beep()
                 var loudness = 0f
                 while (isActive) {
+                    if (voice?.sounds() == false) {
+                        Log.w("The alarm sound stopped, going on with a beep")
+                        voice.stop()
+                        voice = beep()
+                    }
                     loudness = min(1f, loudness + STEP.toFloat() / RAMP)
                     // During a call only a hint of it, next to the vibration. It goes on in full when the call is over.
                     voice?.volume(if (onThePhone()) IN_CALL else maxOf(START, loudness * loudness))
@@ -66,7 +77,20 @@ class AlarmSound(private val context: Context, private val scope: CoroutineScope
 
     private fun onThePhone() = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION
 
-    private class Voice(val volume: (Float) -> Unit, val stop: () -> Unit)
+    private class Voice(val volume: (Float) -> Unit, val sounds: () -> Boolean, val stop: () -> Unit)
+
+    /** The alarm sound, unless it takes too long to open. Then nobody waits for it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun promptly(): Voice? {
+        val opening = scope.async(Dispatchers.IO) { ringtone() }
+        return try {
+            withTimeout(3_000) { opening.await() }
+        } catch (e: CancellationException) {
+            opening.invokeOnCompletion { error -> if (error == null) opening.getCompleted()?.stop?.invoke() }
+            currentCoroutineContext().ensureActive()
+            null
+        }
+    }
 
     /** The phone's own alarm sound. Before the first unlock it may not be readable. */
     private fun ringtone(): Voice? {
@@ -80,7 +104,7 @@ class AlarmSound(private val context: Context, private val scope: CoroutineScope
                 player.setVolume(START, START)
                 player.prepare()
                 player.start()
-                return Voice({ player.setVolume(it, it) }, { attemptQuietly { player.stop() }; player.release() })
+                return Voice({ player.setVolume(it, it) }, { player.isPlaying }, { attemptQuietly { player.stop() }; player.release() })
             } catch (e: Exception) {
                 Log.w("The alarm sound can't be played", e)
                 player.release()
@@ -105,7 +129,7 @@ class AlarmSound(private val context: Context, private val scope: CoroutineScope
         track.setLoopPoints(0, samples.size, -1)
         track.setVolume(START)
         track.play()
-        Voice({ track.setVolume(it) }, { attemptQuietly { track.stop() }; track.release() })
+        Voice({ track.setVolume(it) }, { true }, { attemptQuietly { track.stop() }; track.release() })
     } catch (e: Exception) {
         Log.e("Not even a beep", e)
         null
