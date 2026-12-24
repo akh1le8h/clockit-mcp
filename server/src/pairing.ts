@@ -1,5 +1,6 @@
 import { addressOf, noteTry } from "./auth/lockout.ts";
 import { resourceOf } from "./auth/oauth.ts";
+import { checkOrigin } from "./auth/owner.ts";
 import { addDevice, drawKey, phoneOf, removeDevice } from "./devices.ts";
 import type { Hub } from "./hub.ts";
 import { clock, json, MINUTE, newId, newSecret, oneLine, Problem, readJson, same, sha256 } from "./util.ts";
@@ -12,6 +13,7 @@ const MAX_TRIES_PER_ADDRESS = 10;
 
 interface Pairing {
   id: string;
+  /** Hashes. The one of the code is empty once there were too many wrong tries. */
   code: string;
   secret: string;
   expires_at: number;
@@ -57,6 +59,8 @@ function current(hub: Hub): Pairing | null {
 export const pairingState = (hub: Hub) => ({ phone: phoneOf(hub)?.id ?? null, pairing: current(hub)?.id ?? null });
 
 export async function pair(hub: Hub, request: Request, origin: string): Promise<Response> {
+  // The app sends no Origin. Another site could otherwise have the owner's browser guess until the owner's address is locked.
+  if (request.headers.has("origin")) checkOrigin(request, origin);
   const body = await readJson(request, 10_000);
   const secret = typeof body.secret === "string" ? body.secret : null;
   const code = typeof body.code === "string" ? body.code.replace(/[\s-]/g, "") : null;
@@ -72,9 +76,10 @@ export async function pair(hub: Hub, request: Request, origin: string): Promise<
   const pairing = current(hub);
   const good = pairing !== null && same(hash, secret === null ? pairing.code : pairing.secret);
   if (!good) {
-    if (pairing && code !== null) {
-      if (pairing.tries + 1 >= MAX_TRIES) hub.db.delete("pairing");
-      else hub.db.set("pairing", { ...pairing, tries: pairing.tries + 1 });
+    if (pairing?.code && code !== null) {
+      // Only the six digits die. The secret in the QR code can't be guessed, and strangers shouldn't be able to end it.
+      const tries = pairing.tries + 1;
+      hub.db.set("pairing", { ...pairing, tries, code: tries >= MAX_TRIES ? "" : pairing.code });
     }
     throw new Problem("bad_code", "That code is wrong, used or expired. Get a new one at /setup.", 403);
   }

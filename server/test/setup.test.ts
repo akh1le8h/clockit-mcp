@@ -188,6 +188,20 @@ describe("pairing", () => {
     expect((await pair({ code }, "203.0.113.200")).status).toBe(403);
   });
 
+  it("still works with the QR code after wrong tries by strangers", async () => {
+    const secret = await inHub(async (hub) => new URL((await (await import("../src/pairing.ts")).startPairing(hub, ORIGIN)).link).searchParams.get("s"));
+    for (let turn = 0; turn < 7; turn++) await pair({ code: "wrong" }, `203.0.113.${turn}`);
+    expect((await pair({ code: "" }, "203.0.113.100")).status).toBe(403);
+    expect((await pair({ secret }, "203.0.113.200")).status).toBe(200);
+  });
+
+  it("doesn't count what another site has the owner's browser send", async () => {
+    const headers = { "cf-connecting-ip": "203.0.113.5", "content-type": "text/plain", origin: "https://evil.example" };
+    for (let turn = 0; turn < 10; turn++) expect((await post("/api/pair", { code: "1" }, headers)).status).toBe(403);
+    const { code } = await pairingOf(await get("/setup", { cookie: await session() }));
+    expect((await pair({ code })).status).toBe(200);
+  });
+
   it("locks an address that keeps guessing", async () => {
     for (let turn = 0; turn < 10; turn++) expect((await pair({ code: "000000" })).status).toBe(403);
     const locked = await pair({ code: "000000" });

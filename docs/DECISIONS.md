@@ -19,6 +19,8 @@ Choices made while building, so nobody has to guess why. Newest at the bottom of
 - **A code is spent by the first try**, also when the PKCE proof is wrong. Two refresh tokens that came from the same one within the 30 seconds may not both be used later: that revokes the sign-in.
 - **Signing out agents keeps their registration**, so an agent can sign in again without being added from scratch. When 50 are registered, a new one takes the place of the oldest that isn't signed in.
 - **Pairing also locks an address** after 10 wrong tries, whatever happened to the code. That is the `429 locked` in the protocol.
+- **Five wrong codes end the six digits, not the QR code** they belong to. Its secret can't be guessed, and otherwise any stranger could stop every pairing.
+- **`/api/pair` refuses requests that another website sent.** They carry an `Origin`, which the app doesn't send.
 - **A key that isn't valid gets HTTP 401 at `/api/ws`**, before there is a socket that could close with 4401. An app that is too old gets 426 at `/api/sync`.
 - **A long prompt is cut to 80 characters for the title.** The prompt itself is kept whole.
 - **The server turns a one-time rule off** when the phone reports it as `finished`, or as dismissed, missed, suppressed or notified. Not at `rang` or `snoozed`, because it may ring again.
