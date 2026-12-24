@@ -11,15 +11,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +37,7 @@ import dev.clockit.ui.ClockItApp
 import dev.clockit.ui.PairResult
 import dev.clockit.ui.Permission
 import dev.clockit.ui.Start
+import dev.clockit.ui.Theme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 
@@ -73,8 +79,10 @@ class MainActivity : ComponentActivity(), Screen {
                 key(opened) {
                     ClockItApp(graph.clockIt, start, BuildConfig.VERSION_NAME) { onCode, modifier -> Scanner(onCode, modifier) }
                 }
-                link?.let { PairDialog(it) }
-                keepRules?.let { KeepRulesDialog(it) }
+                Dialogs {
+                    link?.let { PairDialog(it) }
+                    keepRules?.let { KeepRulesDialog(it) }
+                }
             }
         }
     }
@@ -157,6 +165,14 @@ class MainActivity : ComponentActivity(), Screen {
         val answer = CompletableDeferred<Boolean>()
         keepRules = answer
         return try { answer.await() } finally { keepRules = null }
+    }
+
+    @Composable
+    private fun Dialogs(content: @Composable () -> Unit) {
+        val look by graph.clockIt.look.collectAsStateWithLifecycle()
+        val dark = look.theme == Theme.DARK || look.theme == Theme.SYSTEM && isSystemInDarkTheme()
+        val accent = colorResource(R.color.accent)
+        MaterialTheme(if (dark) darkColorScheme(primary = accent) else lightColorScheme(primary = accent), content = content)
     }
 
     /** Anybody can put a link on a page or a poster, so the owner decides, and sees which server it is. */

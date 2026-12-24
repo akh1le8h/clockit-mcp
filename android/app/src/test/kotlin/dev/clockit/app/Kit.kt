@@ -95,7 +95,7 @@ class FakeSources : Sources {
 class Phone(start: String = "2026-12-14T06:00", private var brain: Brain = CoreBrain, private val patience: Long = 12_000) {
     val device = FakeDevice(at(start))
     val db: RingDb = Room.inMemoryDatabaseBuilder(context(), RingDb::class.java).allowMainThreadQueries().build()
-    val store = Store(db, device::now)
+    val store = Store(db) { device.now }
     val sources = FakeSources()
     var alarms = FakeAlarms()
     var ringer = FakeRinger()

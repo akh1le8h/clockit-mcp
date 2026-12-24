@@ -27,6 +27,7 @@ import dev.clockit.ui.PairResult
 import dev.clockit.ui.Permission
 import dev.clockit.ui.RoutineDay
 import dev.clockit.ui.RuleRow
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -156,10 +157,14 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
 
     // Changes. They count at once here, and reach the server when they can.
 
-    private suspend fun change(op: String, data: JsonObject) {
+    private suspend fun change(op: String, data: JsonObject) = finish {
         store.queueOp(op, data)
         attempt("Setting the alarms after a change") { graph.scheduler.rearm() }
+        Unit
     }
+
+    /** Goes through with [work] even when the screen that asked for it closes. */
+    private suspend fun <T> finish(work: suspend () -> T): T = scope.async { work() }.await()
 
     override suspend fun createRule(prompt: String, repeat: Repeat): String {
         val id = Store.newId("r_")
@@ -217,10 +222,12 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
 
     private val pairing = Mutex()
 
-    override suspend fun pair(address: String, secretOrCode: String): PairResult = pairing.withLock {
+    override suspend fun pair(address: String, secretOrCode: String): PairResult = finish { pairing.withLock { swapServer(address, secretOrCode) } }
+
+    private suspend fun swapServer(address: String, secretOrCode: String): PairResult =
         try {
             val outcome = graph.pairing.pair(address, secretOrCode)
-            val account = outcome.account ?: return@withLock outcome.result
+            val account = outcome.account ?: return outcome.result
             graph.connector.stop()
             val before = graph.prefs.link.first().server
             // Reports and changes meant for another server are nothing to this one. New rules the owner typed are.
@@ -237,15 +244,16 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
             Log.e("Pairing failed", e)
             PairResult.UNREACHABLE
         }
-    }
 
     override suspend fun unpair() {
         // Without anybody to ask, nothing that may still have to ring is thrown away.
         val keep = if (store.rules().isEmpty()) false else screen?.askToKeepRules() ?: true
-        graph.disconnect()
-        graph.prefs.unpair()
-        forgetServer(keep)
-        graph.scheduler.rearm()
+        finish {
+            graph.disconnect()
+            graph.prefs.unpair()
+            forgetServer(keep)
+            graph.scheduler.rearm()
+        }
     }
 
     private suspend fun forgetServer(keepRules: Boolean) {
