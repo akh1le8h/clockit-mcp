@@ -36,6 +36,8 @@ sealed interface ToPhone {
     }
     data class Laptop(val intervals: List<Interval>) : ToPhone
     data class RoutineChanged(val date: String, val routine: Routine?) : ToPhone
+    /** Every choice the server knows, by package. */
+    data class Apps(val categories: Map<String, Category>) : ToPhone
     data class Ack(val opId: String, val ok: Boolean, val error: String?, val message: String?) : ToPhone
     data class Request(val what: String, val date: String?) : ToPhone
     data class Failed(val error: String, val message: String) : ToPhone

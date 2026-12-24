@@ -112,6 +112,7 @@ Ops:
 | `rule.delete` | `id` |
 | `settings.set` | any of the settings below |
 | `routine.correct` | `date`, one correction (below) |
+| `app.category` | `pkg`, `name`, `category`: `"productive" \| "personal" \| "wasted" \| "depends"` |
 
 `armed` notes: `null`, `unsupported`, `waiting`, `off`, `no_calendar`, `no_events`, `no_usage_access`, `no_exact_alarms`, `needs_use`, `finished`.
 
@@ -121,6 +122,7 @@ Ops:
 { "type": "welcome", "proto": 1, "now": 1797…, "device": { "id": "d_…", "name": "Pixel 9" } }
 { "type": "rules", "rev": 42, "rules": [ /* every rule */ ] }
 { "type": "settings", "settings": { … } }
+{ "type": "apps", "categories": { "com.google.android.youtube": "wasted" } }     // every choice. After hello and on every change
 { "type": "status", "agent": { "connected": true, "name": "…", "last_seen": 1797… },
   "laptops": [ { "id": "d_…", "name": "My laptop", "last_seen": 1797… } ] }
 { "type": "laptop", "intervals": [ [1797…, 1797…] ] }          // the last 48 hours, merged
@@ -130,7 +132,7 @@ Ops:
 { "type": "error", "error": "code", "message": "…" }
 ```
 
-After `hello` the server sends `welcome`, `rules` (only if `rev` differs), `settings`, `status`, `laptop`, and `routine` for the last 14 days that changed since the phone was last connected.
+After `hello` the server sends `welcome`, `rules` (only if `rev` differs), `settings`, `apps`, `status`, `laptop`, and `routine` for the last 14 days that changed since the phone was last connected.
 
 **Rules are always sent whole.** 200 rules are small, and a snapshot can't drift. `rev` grows by one with every change to any rule.
 
@@ -171,11 +173,18 @@ What the phone measured on one day. The phone sends today's at most every 15 min
 | Calendar events | the phone's last reading only, from 7 days before it to 13 days after. Each reading replaces it, and turning the permission off empties it |
 | `fired` reports | 30 days |
 | Laptop intervals | 48 hours |
+| What apps count as | until changed |
 | Op ids | 14 days |
+
+## What an app counts as
+
+The owner says what each app is: **Productive**, **Personal**, **Wasted** or **Depends**. An app they haven't chosen for is Depends. Time in an app counts as what the owner chose, at once, without an agent, and for past days too. Only for Depends does the agent judge, from what else was going on.
+
+The choices are kept by package name, on the phone and on the server. Depends is the absence of an entry. `other` (many small apps added up) is always Depends. The phone changes them with the op `app.category`, the server sends them all with `apps`. The agent can change them with `set_app_category`, but only when the owner says what an app is. At most 500 entries. Unpairing keeps them, and a new server gets them from the phone.
 
 ## Routine
 
-The agent sorts a day. The phone never guesses.
+The agent sorts a day into blocks. App time doesn't wait for it.
 
 ```jsonc
 {
@@ -185,22 +194,36 @@ The agent sorts a day. The phone never guesses.
     "title": "Morning on phone",
     "detail": "WhatsApp 11m · YouTube 9m · Chrome 4m",     // up to 200 characters
     "kind": "phone",       // phone | work | body | meal | errand | rest | other | unlogged. Picks the dot colour
-    "split": { "productive": 0, "personal": 15, "wasted": 9 },    // minutes
-    "apps": [ { "name": "YouTube", "min": 9, "wasted": 9 } ],     // optional
+    "split": { "productive": 0, "personal": 4, "wasted": 0 },     // minutes, only for time that no app choice decides
+    "apps": [ { "name": "Chrome", "min": 4, "wasted": 0 } ],      // optional, for apps that depend
     "plan": null,          // or { "title": "Gym", "result": "done" | "moved" | "missed" }
     "habit": null,         // a short name to count as a streak, for example "Gym"
     "by": "agent"          // or "user"
   } ],
-  "totals": { "productive": 275, "personal": 240, "wasted": 126 },
+  "totals": { "productive": 275, "personal": 240, "wasted": 126 },     // worked out by the server. The app ignores it
   "corrections": [ { "id": "c_…", "from": 1797…, "to": 1797…, "title": "Lunch", "category": "personal", "at": 1797… } ]
 }
 ```
 
-- Blocks are inside the day (midnight to midnight), in order and don't overlap. The parts of `split` add up to no more than the block's length. A `missed` plan and an `unlogged` block have an empty split, except that a missed plan may say what happened instead.
-- **No totals until sorted.** Until the agent has saved the day, the phone shows its raw facts as a timeline, without categories or totals, and says it's waiting for the agent. Statistics count only sorted days and say how many there are.
+- Blocks are inside the day (midnight to midnight), in order and don't overlap. The parts of `split` add up to no more than the block's length. An `unlogged` block has an empty split.
+
+### Totals
+
+Both sides work totals out when they are shown, from day facts, blocks (after corrections) and app choices, so a new choice counts everywhere at once (`docs/vectors/totals.json`). All in whole milliseconds, divisions rounded down, and only the final numbers turned into minutes, rounded half up.
+
+`phone(from, to)`: for every session and every app in it, `ms * overlap / session length`, added up by what the app counts as. "Decided" is its productive, personal and wasted part, "open" the Depends part.
+
+**A block** of length `L`:
+
+1. A block `by: "user"` counts as its `split` says, all of it. Nothing is open. A correction beats the app choices.
+2. Otherwise the decided part counts first. The agent's `split` gets what is left, `room = max(0, L - decided)`. If the split is larger, each part becomes `part * room / split sum`.
+3. What stays open is `max(0, open - split sum after step 2)`.
+
+**A day** is the sum of its blocks, plus the app time outside them: for each category, `max(0, time in the day's apps - phone time inside the blocks)`. Without a routine, that's simply the app time. `depends` is what is open, blocks and the rest together. It's shown next to the other three and never added to them.
+
 - **Corrections stick.** When the owner changes a block or tells the agent what they did, it is stored as a correction. The server lays corrections over whatever the agent saves, now and later. `save_routine` can't remove them. A corrected stretch counts entirely as the corrected category, and blocks it cuts through are trimmed or split. Their minutes shrink in proportion.
 - **Sleep has no place here.** No sleep card, no sleep streak. Time asleep isn't a block. `save_routine` refuses a block titled as sleep.
-- A week, month or year in Statistics is a calendar one. "Planned vs done" counts blocks with a `plan`: `done` and `moved` happened, `missed` didn't. Streaks count days in a row with a block of the same `habit`, plus one built in, "No phone in the first 30 min" (`first_30_min_ms` under 2 minutes).
+- A week, month or year in Statistics is a calendar one. Averages are over the days that have any data, sorted or not. "Planned vs done" counts blocks with a `plan`: `done` and `moved` happened, `missed` didn't. Streaks count days in a row with a block of the same `habit`, plus one built in, "No phone in the first 30 min" (`first_30_min_ms` under 2 minutes).
 
 ## Laptop activity
 
@@ -230,6 +253,7 @@ MCP over Streamable HTTP at `/mcp`, without sessions. Every tool result is a sho
 | `get_screen_time` | `period`: `today`, `yesterday`, `week`, `month`, `3m`, `6m`, `1y`, or a `date`. Optional `app` |
 | `get_day` | everything known about a date, for sorting: sessions, apps, laptop use, calendar, corrections, current routine |
 | `save_routine` | `date`, `blocks` |
+| `set_app_category` | what an app counts as, when the owner says so. Several at once |
 | `correct_routine` | something the owner said about their day. Sticks |
 | `get_routine_stats` | `period`: `week`, `month`, `year`, and `offset` |
 | `update_settings` | the settings above |

@@ -51,11 +51,14 @@ Choices made while building, so nobody has to guess why. Newest at the bottom of
 - **A one-time rule turns itself off after it fires** and stays in the list until deleted.
 - **Repeating notifications stop after 24.**
 
+- **The owner says what an app counts as.** Productive, Personal, Wasted, or Depends, which is also what an app is until they choose. The totals follow at once and don't wait for the agent, which judges only Depends and time away from the phone.
+- **Totals aren't stored, they're worked out.** Changing an app changes past days too. A correction of a stretch of a day beats the app choice.
+
 ## Differences from the design
 
 - The Figma file shows an "Asleep" card on Routine and an "In bed before 00:00" streak. Both are left out, as asked.
 - Tapping a routine block opens a sheet to correct its category. The design has no screen for it, so it uses the design's bottom sheet and radio rows.
-- Before a day is sorted, the totals card says it's waiting for the agent. The design only shows sorted days.
+- Time in apps that depend shows as a fourth, grey part of the totals until the agent has judged it. The design has three.
 
 ## Phone
 

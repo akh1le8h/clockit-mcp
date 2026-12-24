@@ -128,6 +128,7 @@ class Sync(
                         rearm = true
                     }
                     is ToPhone.RoutineChanged -> routine(message.date, message.routine)
+                    is ToPhone.Apps -> Unit // Stored once the phone side of app choices is in
                     is ToPhone.Ack -> {
                         store.acknowledged(message.opId)
                         if (!message.ok) {

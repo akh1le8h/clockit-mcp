@@ -137,7 +137,7 @@ object Stats {
         return "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
     }
 
-    fun routine(range: Range, date: LocalDate, today: LocalDate, routines: Map<LocalDate, Routine>, days: Map<LocalDate, DayFacts>): RoutineStats {
+    fun routine(range: Range, date: LocalDate, today: LocalDate, routines: Map<LocalDate, Routine>, days: Map<LocalDate, DayFacts>, apps: Map<String, Category> = emptyMap()): RoutineStats {
         val span = span(range, date)
         val here = Sorted(span, today, routines, days)
         val before = Sorted(back(range, span, 1), today, routines, days)
@@ -288,10 +288,14 @@ data class RoutineStats(
     val phoneTrend: List<Trend>,
     val streaks: List<Streak>,
     val topApps: List<TopApp>,
+    /** What neither a choice nor the agent has decided, on average a day. */
+    val depends: Int = 0,
+    /** Days with any data, which the averages are over. */
+    val measuredDays: Int = 0,
 ) {
-    data class Bar(val label: String, val split: Split, val current: Boolean)
+    data class Bar(val label: String, val split: Split, val current: Boolean, val depends: Int = 0)
     data class Trend(val from: LocalDate, val to: LocalDate, val minutes: Int)
     /** [days] is the length of the latest run that reaches into [last]: the seven days up to the end of the period or today, oldest first. */
     data class Streak(val name: String, val days: Int, val last: List<Boolean>)
-    data class TopApp(val name: String, val minutes: Int, val wasted: Int)
+    data class TopApp(val name: String, val minutes: Int, val wasted: Int, val category: Category? = null)
 }

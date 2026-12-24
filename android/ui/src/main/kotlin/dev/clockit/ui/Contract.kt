@@ -30,6 +30,8 @@ interface ClockIt {
     val calendar: StateFlow<List<CalendarEvent>?>
     val settings: StateFlow<Settings>
     val permissions: StateFlow<Map<Permission, Boolean>>
+    /** What the owner says apps count as, by package. An app that isn't in it depends. */
+    val appCategories: StateFlow<Map<String, Category>>
 
     fun rule(id: String): Flow<RuleRow?>
     /** Stored days between the two dates, both included. Missing days are missing. */
@@ -47,6 +49,8 @@ interface ClockIt {
     suspend fun setSettings(settings: Settings)
     suspend fun setLook(look: Look)
     suspend fun setWelcomed()
+    /** Null means that it depends. */
+    suspend fun setAppCategory(pkg: String, name: String, category: Category?)
     suspend fun correctRoutine(date: LocalDate, from: Long, to: Long, title: String, category: Category)
     suspend fun refresh()
 

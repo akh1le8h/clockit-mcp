@@ -25,6 +25,7 @@ class FakeClockIt(at: String = "2026-12-13T23:18") : ClockIt {
             agentLastSeen = now.value - MIN, laptops = listOf(Connection.Laptop("My laptop", now.value - 2 * MIN)),
         ),
     )
+    override val appCategories = MutableStateFlow<Map<String, Category>>(emptyMap())
     override val welcomed = MutableStateFlow(false)
     override val rules = MutableStateFlow(Design.rules)
     override val asleepSince = MutableStateFlow<Long?>(Design.at("2026-12-13T23:12"))
@@ -81,6 +82,11 @@ class FakeClockIt(at: String = "2026-12-13T23:18") : ClockIt {
 
     override suspend fun setWelcomed() {
         welcomed.value = true
+    }
+
+    override suspend fun setAppCategory(pkg: String, name: String, category: Category?) {
+        calls += "category $pkg $category"
+        appCategories.value = if (category == null) appCategories.value - pkg else appCategories.value + (pkg to category)
     }
 
     override suspend fun setLook(look: Look) {
