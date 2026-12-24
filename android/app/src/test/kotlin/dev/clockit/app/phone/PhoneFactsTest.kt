@@ -16,6 +16,7 @@ import dev.clockit.app.context
 import dev.clockit.app.data.DayRecord
 import dev.clockit.app.data.RoutineRecord
 import dev.clockit.app.history
+import dev.clockit.core.CalendarEvent
 import dev.clockit.core.DayFacts
 import dev.clockit.core.UsageEvent
 import dev.clockit.core.UsageEvent.Type
@@ -147,7 +148,10 @@ class PhoneFactsTest {
         override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor? {
             asked = uri
             if (silent) return null
-            return MatrixCursor(projection!!).apply { addRow(arrayOf<Any?>(7L, "Standup", at("2026-12-15T09:00"), at("2026-12-15T09:15"), 0, 1, 1, "Work")) }
+            return MatrixCursor(projection!!).apply {
+                addRow(arrayOf<Any?>(6L, "Dentist", at("2026-12-13T17:00"), at("2026-12-13T17:30"), 0, 1, 1, "Private"))
+                addRow(arrayOf<Any?>(7L, "Standup", at("2026-12-15T09:00"), at("2026-12-15T09:15"), 0, 1, 1, "Work"))
+            }
         }
         override fun getType(uri: Uri): String? = null
         override fun insert(uri: Uri, values: ContentValues?): Uri = error("never writes")
@@ -159,7 +163,7 @@ class PhoneFactsTest {
         }
     }
 
-    @Test fun `the calendar is read for 14 days, and forgotten with the permission`() = runBlocking {
+    @Test fun `the calendar is read from 7 days back to 14 ahead, and forgotten with the permission`() = runBlocking {
         Robolectric.buildContentProvider(FakeCalendar::class.java).create("com.android.calendar")
         val phone = Phone("2026-12-14T12:00")
         val history = history()
@@ -169,22 +173,39 @@ class PhoneFactsTest {
 
         shadowOf(context() as Application).grantPermissions(Manifest.permission.READ_CALENDAR)
         val reading = calendar.read()!!
-        assertEquals("2026-12-14", reading.from)
+        assertEquals("2026-12-07", reading.from)
         assertEquals("2026-12-27", reading.to)
-        assertEquals(listOf(at("2026-12-14T00:00"), at("2026-12-28T00:00")), FakeCalendar.asked!!.pathSegments.takeLast(2).map { it.toLong() })
-        assertEquals(1, phone.store.events()!!.size)
-        assertEquals("Standup", PhoneCalendar.stored(history.dao().events()[0])!!.title)
+        assertEquals(listOf(at("2026-12-07T00:00"), at("2026-12-28T00:00")), FakeCalendar.asked!!.pathSegments.takeLast(2).map { it.toLong() })
+        assertEquals(listOf("Dentist", "Standup"), reading.events.map { it.title })
+        assertEquals("the event rules only look ahead", listOf(at("2026-12-15T09:00")), phone.store.events()!!.map { it.start })
+        assertEquals(listOf("Dentist", "Standup"), history.dao().events().map { PhoneCalendar.stored(it)!!.title })
 
         FakeCalendar.silent = true
         assertThrows(java.io.IOException::class.java) { runBlocking { calendar.read() } }
         FakeCalendar.silent = false
         assertEquals("what was known stays", 1, phone.store.events()!!.size)
-        assertEquals(1, history.dao().events().size)
+        assertEquals(2, history.dao().events().size)
 
         shadowOf(context() as Application).denyPermissions(Manifest.permission.READ_CALENDAR)
         calendar.read()
         assertNull(phone.store.events())
         assertTrue(history.dao().events().isEmpty())
+    }
+
+    @Test fun `the events of one day`() {
+        fun event(id: String, start: String, end: String, allDay: Boolean = false) = CalendarEvent(id, id, at(start), at(end), allDay)
+        val events = listOf(
+            event("trip", "2026-12-12T00:00", "2026-12-15T00:00", allDay = true),
+            event("party", "2026-12-12T22:00", "2026-12-13T02:00"),
+            event("over", "2026-12-12T10:00", "2026-12-13T00:00"),
+            event("reminder", "2026-12-13T00:00", "2026-12-13T00:00"),
+            event("lunch", "2026-12-13T13:00", "2026-12-13T14:00"),
+            event("next", "2026-12-14T00:00", "2026-12-14T01:00"),
+        )
+        val day = PhoneCalendar.onDay(events, at("2026-12-13T00:00"), at("2026-12-14T00:00"))
+        assertEquals(listOf("trip", "party", "reminder", "lunch"), day.map { it.id })
+        assertEquals("only the part on this day", at("2026-12-13T00:00") to at("2026-12-13T02:00"), day[1].start to day[1].end)
+        assertEquals(events[0], day[0])
     }
 
     // The QR code

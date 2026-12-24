@@ -272,6 +272,13 @@ class TogetherTest {
             assertEquals(tomorrow.plusDays(2).toString(), holiday.text("start"))
             assertEquals(2, phone.calendar.first { it != null }!!.size)
         }
+        part("yesterday's plans") {
+            val seen = agent.ask("get_day", """{"date":"yesterday"}""")
+            assertEquals(listOf("Dentist"), seen.data.at("calendar")!!.jsonArray.map { it.text("title") })
+            assertEquals("${yesterday}T17:00", seen.data.text("calendar", 0, "start"))
+            assertFalse(seen.text, "isn't known" in seen.text)
+            assertEquals(listOf("Dentist"), phone.routine(yesterday).first().events.map { it.title })
+        }
         part("a sorted day, and a correction that sticks") {
             fun save() = agent.ask(
                 "save_routine",
@@ -411,6 +418,7 @@ class TogetherTest {
 
         val holiday = tomorrow.plusDays(2).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         EveningCalendar.rows = listOf(
+            arrayOf(6L, "Dentist", at(yesterday, "17:00"), at(yesterday, "17:30"), 0, 1, 1, "Private"),
             arrayOf(7L, "Standup", at(tomorrow, "09:30"), at(tomorrow, "09:45"), 0, 1, 1, "Work"),
             arrayOf(8L, "Holiday", holiday, holiday + 86_400_000L, 1, 1, null, "Holidays"),
         )

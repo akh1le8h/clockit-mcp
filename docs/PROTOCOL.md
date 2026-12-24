@@ -93,7 +93,8 @@ Reconnect after 1, 2, 4 … up to 300 seconds, with jitter, and at once when the
 
 { "type": "day", "date": "2026-12-13", "data": { /* Day facts, below */ } }
 
-{ "type": "calendar", "read_at": 1797…, "from": "2026-12-13", "to": "2026-12-20",
+// Seven days back, to compare a day with what was planned, today, and 13 days ahead. "to" is the last day it covers
+{ "type": "calendar", "read_at": 1797…, "from": "2026-12-07", "to": "2026-12-27",
   "events": [ { "id": "…", "title": "Design review", "start": 1797…, "end": 1797…, "all_day": false, "declined": false, "calendar": "Work" } ] }
 ```
 
@@ -164,7 +165,7 @@ What the phone measured on one day. The phone sends today's at most every 15 min
 | What | Kept |
 |---|---|
 | Day facts, routines and their corrections, daily laptop totals | 365 days |
-| Calendar events | the phone's last reading only. Each reading replaces it, and turning the permission off empties it |
+| Calendar events | the phone's last reading only, from 7 days before it to 13 days after. Each reading replaces it, and turning the permission off empties it |
 | `fired` reports | 30 days |
 | Laptop intervals | 48 hours |
 | Op ids | 14 days |

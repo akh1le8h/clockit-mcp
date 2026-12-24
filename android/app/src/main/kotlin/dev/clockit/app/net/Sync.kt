@@ -84,13 +84,13 @@ class Sync(
     }
 
     private suspend fun calendarMessage(at: Long): String {
-        val from = java.time.Instant.ofEpochMilli(at).atZone(device.zone()).toLocalDate()
+        val today = java.time.Instant.ofEpochMilli(at).atZone(device.zone()).toLocalDate()
         val events = history.dao().events().mapNotNull(PhoneCalendar::stored)
-        return calendarMessage(PhoneCalendar.Reading(at, from.toString(), from.plusDays(PhoneCalendar.DAYS - 1).toString(), events))
+        return calendarMessage(PhoneCalendar.Reading.of(at, today, events))
     }
 
     private fun calendarMessage(reading: PhoneCalendar.Reading): String =
-        Wire.encode(ToServer.Calendar(reading.at, reading.from, reading.to, reading.events.take(MOST_EVENTS).map(::shortened)))
+        Wire.encode(ToServer.Calendar(reading.at, reading.from, reading.to, reading.events.takeLast(MOST_EVENTS).map(::shortened)))
 
     private fun shortened(event: CalendarEvent) = event.copy(title = event.title.take(200), calendar = event.calendar?.take(100))
 

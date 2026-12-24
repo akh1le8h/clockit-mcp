@@ -136,8 +136,8 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
         val from = start(date)
         val to = start(date.plusDays(1))
         val laptop = flow { emit(store.laptopUse().filter { it.to > from && it.from < to }.map { Interval(maxOf(it.from, from), minOf(it.to, to)) }) }
-        return combine(routines(date, date), days(date, date), laptop, graph.history.dao().eventsFlow(from, to)) { routines, days, use, events ->
-            RoutineDay(date, routines[date], days[date], use, events.mapNotNull(PhoneCalendar::stored))
+        return combine(routines(date, date), days(date, date), laptop, graph.history.dao().eventsFlow(0, to)) { routines, days, use, events ->
+            RoutineDay(date, routines[date], days[date], use, PhoneCalendar.onDay(events.mapNotNull(PhoneCalendar::stored), from, to))
         }
     }
 
