@@ -389,7 +389,8 @@ const eventData = (hub: Hub, event: CalendarReading["events"][number]) => ({
 
 function eventText({ title, start, end, all_day, declined }: ReturnType<typeof eventData>): string {
   const time = all_day ? `${start} all day` : `${start} to ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end}`;
-  return `- ${time}: "${title}"${declined ? " (declined)" : ""}`;
+  // Anyone can send an invitation. Its title must not end the quotes and go on as if ClockIt were speaking.
+  return `- ${time}: "${title.replaceAll('"', "'")}"${declined ? " (declined)" : ""}`;
 }
 
 const getCalendar = tool({
