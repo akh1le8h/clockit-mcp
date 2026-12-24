@@ -10,5 +10,15 @@
  {"name":"until without again_every_min","rule":{"when":{"type":"time","at":"07:00"},"how":{"type":"notify","until":"dismissed"},"repeat":{"type":"daily"}},"ok":false},
  {"name":"from without to","rule":{"when":{"type":"interval","every_min":60,"during":"always","from":"09:00"},"how":{"type":"notify"},"repeat":{"type":"daily"}},"ok":false},
  {"name":"sleep bounds the wrong way round","rule":{"when":{"type":"sleep","after_min":480,"not_before":"09:00","not_after":"06:00"},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":false},
- {"name":"unknown when","rule":{"when":{"type":"sunrise"},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":false}
+ {"name":"unknown when","rule":{"when":{"type":"sunrise"},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"null is the same as leaving a field out","rule":{"when":{"type":"interval","every_min":60,"during":"always","from":null,"to":null},"how":{"type":"notify","message":null,"again_every_min":null,"until":null},"repeat":{"type":"daily"}},"ok":true,"normalized":{"when":{"type":"interval","every_min":60,"during":"always"},"how":{"type":"notify"},"repeat":{"type":"daily"}}},
+ {"name":"an event rule has no floor unless given one","rule":{"when":{"type":"event","before_min":0},"how":{"type":"alarm","snooze_min":5},"repeat":{"type":"monthly","day":"last"}},"ok":true,"normalized":{"when":{"type":"event","before_min":0,"not_before":null},"how":{"type":"alarm","snooze_min":5,"stop_after_min":10},"repeat":{"type":"monthly","day":"last"}}},
+ {"name":"59 minutes of sleep is too short","rule":{"when":{"type":"sleep","after_min":59},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"numbers are not text","rule":{"when":{"type":"sleep","after_min":"480"},"how":{"type":"alarm"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"half minutes","rule":{"when":{"type":"interval","every_min":7.5,"during":"always"},"how":{"type":"notify"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"a day twice","rule":{"when":{"type":"time","at":"07:00"},"how":{"type":"alarm"},"repeat":{"type":"days","days":["mon","mon"]}},"ok":false},
+ {"name":"day 32","rule":{"when":{"type":"time","at":"07:00"},"how":{"type":"alarm"},"repeat":{"type":"monthly","day":32}},"ok":false},
+ {"name":"interval over midnight","rule":{"when":{"type":"interval","every_min":60,"during":"always","from":"22:00","to":"02:00"},"how":{"type":"notify"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"window that ends the next day","rule":{"when":{"type":"window","from":"23:00","to":"07:00"},"how":{"type":"mute"},"repeat":{"type":"weekdays"}},"ok":true,"normalized":{"when":{"type":"window","from":"23:00","to":"07:00"},"how":{"type":"mute"},"repeat":{"type":"weekdays"}}},
+ {"name":"no how","rule":{"when":{"type":"time","at":"07:00"},"how":null,"repeat":{"type":"daily"}},"ok":false}
 ]

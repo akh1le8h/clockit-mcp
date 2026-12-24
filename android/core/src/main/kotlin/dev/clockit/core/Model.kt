@@ -21,7 +21,7 @@ enum class During { @SerialName("always") ALWAYS, @SerialName("phone") PHONE, @S
 @Serializable
 enum class Until { @SerialName("phone_locked") PHONE_LOCKED, @SerialName("dismissed") DISMISSED }
 
-@Serializable
+@Serializable(with = WhenSerializer::class)
 sealed interface When {
     @Serializable @SerialName("time")
     data class Time(val at: String) : When
@@ -54,7 +54,7 @@ sealed interface When {
     data class Unknown(val raw: JsonElement) : When
 }
 
-@Serializable
+@Serializable(with = HowSerializer::class)
 sealed interface How {
     @Serializable @SerialName("alarm")
     data class Alarm(
@@ -75,7 +75,7 @@ sealed interface How {
     data class Unknown(val raw: JsonElement) : How
 }
 
-@Serializable
+@Serializable(with = RepeatSerializer::class)
 sealed interface Repeat {
     @Serializable @SerialName("once")
     data class Once(val date: String) : Repeat
@@ -95,6 +95,7 @@ sealed interface Repeat {
     data class Unknown(val raw: JsonElement) : Repeat
 }
 
+@Serializable(with = RuleSerializer::class)
 data class Rule(
     val id: String,
     val version: Int = 0,
