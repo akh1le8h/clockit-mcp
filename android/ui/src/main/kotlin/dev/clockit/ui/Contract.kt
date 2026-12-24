@@ -47,7 +47,10 @@ interface ClockIt {
     suspend fun correctRoutine(date: LocalDate, from: Long, to: Long, title: String, category: Category)
     suspend fun refresh()
 
-    /** [address] is what the owner typed or what the QR code held. Never throws. */
+    /**
+     * [address] is what the owner typed or what the QR code held. Never throws.
+     * For a QR code, [address] is its whole text (`clockit://pair?…`) and [secretOrCode] is empty.
+     */
     suspend fun pair(address: String, secretOrCode: String): PairResult
     suspend fun unpair()
 
