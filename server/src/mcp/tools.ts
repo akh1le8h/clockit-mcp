@@ -44,6 +44,8 @@ const dateOf = (hub: Hub, value: string) => (value === "today" ? today(hub) : va
 const minutes = (ms: number) => Math.round(ms / MINUTE);
 const clockOf = (hub: Hub, at: number | null) => (at === null ? null : toLocal(at, hub.zone));
 const lines = (...parts: (string | false | null | undefined | string[])[]) => parts.flat().filter(Boolean).join("\n");
+/** Names and titles that others chose. They must not end the quotes and go on as if ClockIt were speaking. */
+const quoted = (text: string) => `"${text.replaceAll('"', "'")}"`;
 const zoneNote = (hub: Hub) => `Times are in ${hub.zone}.`;
 const allowed = (hub: Hub, permission: string) => hub.db.get<Record<string, boolean>>("permissions")?.[permission] !== false;
 
@@ -389,8 +391,7 @@ const eventData = (hub: Hub, event: CalendarReading["events"][number]) => ({
 
 function eventText({ title, start, end, all_day, declined }: ReturnType<typeof eventData>): string {
   const time = all_day ? `${start} all day` : `${start} to ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end}`;
-  // Anyone can send an invitation. Its title must not end the quotes and go on as if ClockIt were speaking.
-  return `- ${time}: "${title.replaceAll('"', "'")}"${declined ? " (declined)" : ""}`;
+  return `- ${time}: ${quoted(title)}${declined ? " (declined)" : ""}`;
 }
 
 const getCalendar = tool({
@@ -448,11 +449,11 @@ function findApps(apps: AppSum[], wanted: string): AppSum[] {
   const exact = apps.filter((app) => app.name.toLowerCase() === text || app.pkg.toLowerCase() === text);
   const found = exact.length ? exact : apps.filter((app) => app.name.toLowerCase().includes(text) || app.pkg.toLowerCase().includes(text));
   if (found.length) return found;
-  const most = apps.slice(0, 10).map((app) => app.name);
+  const most = apps.slice(0, 10).map((app) => quoted(app.name));
   throw new Problem("no_such_app", `No app like "${oneLine(wanted, 100)}" was used then. Used most: ${most.join(", ") || "nothing"}.`);
 }
 
-const appText = (apps: { name: string; minutes: number }[]) => apps.map((app) => `${app.name} ${short(app.minutes * MINUTE)}`).join(", ");
+const appText = (apps: { name: string; minutes: number }[]) => apps.map((app) => `${quoted(app.name)} ${short(app.minutes * MINUTE)}`).join(", ");
 
 const getScreenTime = tool({
   name: "get_screen_time",
@@ -483,7 +484,7 @@ const getScreenTime = tool({
     const picked = new Set(chosen?.map((one) => one.pkg));
     const msOf = (day: DayFacts) => (chosen ? day.apps.reduce((sum, one) => sum + (picked.has(one.pkg) ? one.ms : 0), 0) : day.screen_ms);
     const total = [...facts.values()].reduce((sum, day) => sum + msOf(day), 0);
-    const what = chosen ? chosen.map((one) => one.name).join(", ") : "Screen time";
+    const what = chosen ? chosen.map((one) => quoted(one.name)).join(", ") : "Screen time";
     const apps = (chosen ?? all).slice(0, 15).map((one) => ({ name: one.name, minutes: minutes(one.ms), opens: one.opens, days_used: one.days }));
     const laptop = laptopDays(hub, from, last);
 
@@ -616,7 +617,7 @@ const getDay = tool({
         facts
           ? `Phone: ${short(facts.screen_ms)}${facts.final ? "" : " so far"}, ${facts.unlocks} unlocks, first unlock ${time(firstUnlock)}, last lock ${time(lastLock)}.`
           : "The phone has sent nothing for this day.",
-        sessions.length > 0 && ["Phone use:", ...sessions.map((one) => `- ${time(one.from)} to ${time(one.to)}: ${one.apps.map((app) => `${app.name} ${app.minutes}m`).join(", ") || "short uses"}`)],
+        sessions.length > 0 && ["Phone use:", ...sessions.map((one) => `- ${time(one.from)} to ${time(one.to)}: ${one.apps.map((app) => `${quoted(app.name)} ${app.minutes}m`).join(", ") || "short uses"}`)],
         laptop.length > 0
           ? ["Laptop use:", ...laptop.map((one) => `- ${time(one.from)} to ${time(one.to)}`)]
           : laptopTotal > 0 && `Laptop: ${short(laptopTotal)} in total. The exact times are only kept for 48 hours.`,
