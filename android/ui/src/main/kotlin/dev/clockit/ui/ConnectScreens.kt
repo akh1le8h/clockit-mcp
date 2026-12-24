@@ -106,8 +106,9 @@ private fun Point(@DrawableRes icon: Int, title: String, text: String, trailing:
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Txt(title, 15, Bold)
         Txt(text, 13, Normal, colors.text2, leading = 1.4f)
+        if (largeText()) trailing()
     }
-    trailing()
+    if (!largeText()) trailing()
 }
 
 @Composable

@@ -2,6 +2,7 @@ package dev.clockit.ui
 
 import android.graphics.Bitmap
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import dev.clockit.core.DayFacts
 import org.junit.Assert.assertTrue
@@ -164,6 +165,14 @@ internal class ScreenshotTest(private val shot: Shot) {
                 )
             },
             Shot("state-home-wide") { app(FakeClockIt(), width = 800, height = 400) },
+            Shot("state-connect-large") {
+                app(fresh(), Start.Connect, height = 1700, fontScale = 2f)
+                tap("Get started")
+                tapLast("Deploy to Cloudflare")
+                label("Pairing code").performTextInput("482913")
+                tap("Pair phone")
+                tap("I've added it")
+            },
             Shot("state-rule-waiting") { rule(Design.waiting.rule.title, FakeClockIt().apply { rules.value = listOf(Design.waiting) }) },
             Shot("state-rule-large") { rule(SLEEP, height = 1300, fontScale = 2f) },
             Shot("state-days-dark") { rule(SLEEP, FakeClockIt().apply { look.value = Look(Theme.DARK, Accent.OCEAN) }); tap("Days") },
@@ -183,7 +192,7 @@ internal class ScreenshotTest(private val shot: Shot) {
             Shot("state-statistics-large") { app(statistics(), Start.Routine, height = 3000, fontScale = 2f); tapLabel("Statistics") },
             Shot("state-settings-dark") { settings(FakeClockIt().apply { look.value = Look(Theme.DARK, Accent.GRAPHITE) }) },
             Shot("state-settings-large") { settings(height = 3600, fontScale = 2f) },
-            Shot("state-settings-server") { settings(height = 800); tap("Server") },
+            Shot("state-settings-server") { settings(height = 800); text("Server").performScrollTo(); tap("Server") },
             Shot("state-ringing-dark-land") {
                 show(800, 360) { RingingScreen(Ringing(listOf(SLEEP, "Wake up for gym"), null, 5, 1), Design.at("2026-12-14T06:30"), dark, {}, {}) }
             },

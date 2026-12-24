@@ -121,8 +121,9 @@ internal fun ListRow(
     tileFill: Color = colors.surface2,
     tileTint: Color = colors.text2,
     titleColor: Color = colors.text,
-    titleLines: Int = 3,
-    subtitleLines: Int = 4,
+    titleLines: Int = Int.MAX_VALUE,
+    /** Stands on the right, or below the text when that is too large to leave room. */
+    badge: (@Composable () -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) = Row(
     modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -132,10 +133,16 @@ internal fun ListRow(
     IconTile(icon, fill = tileFill, tint = tileTint)
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Txt(title, 16, Bold, titleColor, maxLines = titleLines)
-        if (subtitle != null) Txt(subtitle, 13, Medium, colors.text2, maxLines = subtitleLines)
+        if (subtitle != null) Txt(subtitle, 13, Medium, colors.text2)
+        if (badge != null && largeText()) Box(Modifier.padding(top = 6.dp)) { badge() }
     }
+    if (badge != null && !largeText()) badge()
     trailing()
 }
+
+/** Whether things that stand side by side in the design should go below each other. */
+@Composable
+internal fun largeText() = LocalDensity.current.fontScale > 1.3f
 
 @Composable
 internal fun Chevron(size: Dp = 24.dp, tint: Color = colors.text2) = Sym(R.drawable.ic_chevron, size = size, tint = tint)
@@ -212,7 +219,7 @@ internal fun Button(
 /** Two buttons side by side, or below each other when the text is large. */
 @Composable
 internal fun ButtonPair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
-    if (LocalDensity.current.fontScale > 1.5f) {
+    if (largeText()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             second(Modifier.fillMaxWidth())
             first(Modifier.fillMaxWidth())
@@ -286,7 +293,7 @@ internal fun <T> Segments(options: List<T>, selected: T, label: @Composable (T) 
                 .padding(vertical = padding),
             contentAlignment = Alignment.Center,
         ) {
-            Txt(label(option), 14, if (on) Bold else SemiBold, if (on) colors.text else colors.text2, maxLines = 1)
+            LimitFontScale(1.5f) { Txt(label(option), 14, if (on) Bold else SemiBold, if (on) colors.text else colors.text2, maxLines = 1) }
         }
     }
 }

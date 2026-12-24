@@ -137,9 +137,8 @@ internal fun SettingsScreen(
             ListRow(
                 need.icon, stringResource(need.title), stringResource(need.text),
                 Modifier.clickable(role = Role.Button) { clockIt.ask(need.permission) },
-            ) {
-                Badge(stringResource(if (granted) R.string.allowed else R.string.fix), if (granted) colors.success else colors.warning)
-            }
+                badge = { Badge(stringResource(if (granted) R.string.allowed else R.string.fix), if (granted) colors.success else colors.warning) },
+            )
         }
 
         Section(R.string.connection)
@@ -148,14 +147,15 @@ internal fun SettingsScreen(
                 Link.SERVER -> ListRow(
                     R.drawable.ic_link, stringResource(R.string.server), stringResource(R.string.server_text),
                     Modifier.clickable(role = Role.Button) { if (connection.state == Connection.State.NOT_PAIRED) onPair() else sheet = Sheet.SERVER },
-                ) {
-                    when (connection.state) {
-                        Connection.State.CONNECTED -> Badge(stringResource(R.string.badge_connected), colors.success)
-                        Connection.State.OFFLINE -> Badge(stringResource(R.string.badge_offline), colors.warning)
-                        Connection.State.REJECTED -> Badge(stringResource(R.string.pair_again), colors.danger)
-                        Connection.State.NOT_PAIRED -> Badge(stringResource(R.string.not_paired), colors.text2)
-                    }
-                }
+                    badge = {
+                        when (connection.state) {
+                            Connection.State.CONNECTED -> Badge(stringResource(R.string.badge_connected), colors.success)
+                            Connection.State.OFFLINE -> Badge(stringResource(R.string.badge_offline), colors.warning)
+                            Connection.State.REJECTED -> Badge(stringResource(R.string.pair_again), colors.danger)
+                            Connection.State.NOT_PAIRED -> Badge(stringResource(R.string.not_paired), colors.text2)
+                        }
+                    },
+                )
                 Link.LAPTOP -> {
                     val latest = connection.laptops.maxByOrNull { it.lastSeen ?: 0 }
                     val seen = latest?.lastSeen
@@ -270,7 +270,7 @@ private fun AppearancePanel(look: Look, onChange: (Look) -> Unit) = Panel(line =
 private fun Swatch(accent: Accent, selected: Boolean, onClick: () -> Unit) {
     val color = accent.color(colors.dark)
     Column(
-        Modifier.clip(RoundedCornerShape(12.dp)).selectable(selected, role = Role.RadioButton, onClick = onClick),
+        Modifier.clip(RoundedCornerShape(24.dp, 24.dp, 2.dp, 2.dp)).selectable(selected, role = Role.RadioButton, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

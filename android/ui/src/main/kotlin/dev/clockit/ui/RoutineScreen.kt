@@ -135,7 +135,7 @@ internal fun SplitNumbers(split: Split, below: (@Composable (Category) -> String
             below?.invoke(category)?.let { Txt(it, 12, Medium, colors.muted) }
         }
     }
-    if (LocalDensity.current.fontScale > 1.4f) {
+    if (largeText()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Category.entries.forEach { item(it, Modifier.fillMaxWidth()) } }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Category.entries.forEach { item(it, Modifier.weight(1f)) } }

@@ -218,7 +218,7 @@ private fun Averages(stats: RoutineStats, range: Range) {
         },
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (LocalDensity.current.fontScale > 1.5f) cards.forEach { it(Modifier.fillMaxWidth()) }
+        if (largeText()) cards.forEach { it(Modifier.fillMaxWidth()) }
         else cards.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { pair.forEach { it(Modifier.weight(1f)) } }
         }
