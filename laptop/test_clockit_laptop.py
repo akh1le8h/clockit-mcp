@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: AGPL-3.0-only
 """python3 -m unittest discover -s laptop"""
 
 import contextlib
@@ -9,6 +8,7 @@ import os
 import plistlib
 import shutil
 import socket
+import socketserver
 import stat
 import struct
 import subprocess
@@ -52,7 +52,12 @@ class FakeServer:
             def log_message(self, *args):
                 pass
 
-        self._http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class Http(http.server.ThreadingHTTPServer):
+            def server_bind(self):  # without looking up the host name, which can be slow
+                socketserver.TCPServer.server_bind(self)
+                self.server_name, self.server_port = self.server_address[:2]
+
+        self._http = Http(("127.0.0.1", 0), Handler)
         self.origin = "http://127.0.0.1:%d" % self._http.server_port
         threading.Thread(target=self._http.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
 
@@ -504,7 +509,11 @@ class Wayland(unittest.TestCase):
                 elif target == 5:
                     self.ready.set()
 
-        threading.Thread(target=serve, daemon=True).start()
+        def quietly():
+            with contextlib.suppress(OSError):  # closed at the end of the test
+                serve()
+
+        threading.Thread(target=quietly, daemon=True).start()
         patch = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": folder, "WAYLAND_DISPLAY": "wayland-9"})
         patch.start()
         self.addCleanup(patch.stop)
@@ -557,7 +566,6 @@ class Wayland(unittest.TestCase):
         self.assertNotIsInstance(caught.exception, laptop.NoIdleProtocol)
 
 
-@unittest.skipUnless(POSIX, "file modes")
 class Installing(WithServer):
     def setUp(self):
         super().setUp()
@@ -566,6 +574,7 @@ class Installing(WithServer):
         self.home = Path(folder)
         environment = {
             "HOME": folder,
+            "USERPROFILE": folder,
             "XDG_CONFIG_HOME": folder + "/config",
             "LOCALAPPDATA": folder + "/local",
             "APPDATA": folder + "/roaming",
@@ -596,7 +605,8 @@ class Installing(WithServer):
         self.assertEqual(self.main("--server", self.fake.origin, "--key", KEY, "--install"), 0, self.output)
 
     def check(self, config, job):
-        self.assertEqual(stat.S_IMODE(config.stat().st_mode), 0o600)
+        if POSIX:
+            self.assertEqual(stat.S_IMODE(config.stat().st_mode), 0o600)
         stored = json.loads(config.read_text())
         self.assertEqual((stored["server"], stored["key"]), (self.fake.origin, KEY))
         self.assertTrue((config.parent / laptop.SCRIPT).exists())
@@ -617,6 +627,7 @@ class Installing(WithServer):
         self.assertEqual(self.main("--uninstall"), 0)
         self.assertEqual(self.files(), [])
 
+    @unittest.skipUnless(POSIX, "needs user ids")
     def test_mac(self):
         self.platform("darwin")
         self.install()
@@ -673,7 +684,7 @@ class Installing(WithServer):
         self.assertEqual(len(self.fake.requests), 2)
 
     def test_background_stops_when_replaced(self):
-        self.platform("darwin")
+        self.platform("win32")
         self.install()
         old = laptop.load_config()
 
@@ -712,6 +723,34 @@ class RealMachine(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "macOS")
     def test_mac(self):
         self.check(laptop.MacIdle)
+
+
+    def test_job(self):
+        """Has the system start a harmless script the way it would start ours."""
+        folder = Path(tempfile.mkdtemp(prefix="50% ü "))
+        self.addCleanup(shutil.rmtree, folder, True)
+        script, marker = folder / "s.py", folder / "marker"
+        script.write_text("import sys\nopen(sys.argv[1], 'w').write('ran')\n")
+        command = [laptop.python(), str(script), str(marker)]
+        kind = {"win32": laptop.WindowsJob, "darwin": laptop.MacJob}.get(sys.platform, laptop.SystemdJob)
+        # Another name, so as not to touch one that is really installed
+        with mock.patch.object(laptop, "JOB", "clockit-laptop-test"):
+            job = type("TestJob", (kind,), {"LABEL": "clockit.laptop.test"})()
+        try:
+            job.check()
+        except laptop.Problem as problem:
+            self.skipTest(str(problem))
+        if sys.platform == "win32":  # what happens at login
+            job.file = folder / "start.cmd"
+            job.file.write_bytes(job.text(command).encode())
+            subprocess.run(["cmd", "/c", str(job.file)], check=True, timeout=20)
+        else:
+            self.addCleanup(job.stop)
+            job.start(command)
+        end = time.monotonic() + 20
+        while not marker.exists():
+            self.assertLess(time.monotonic(), end, "it never ran")
+            time.sleep(0.1)
 
 
 class CommandLine(unittest.TestCase):
