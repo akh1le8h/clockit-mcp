@@ -51,8 +51,9 @@ class StoreTest {
         // A list from before the change doesn't undo it.
         store.replaceRules(2, listOf(alarm("a", version = 2), alarm("b")))
         assertFalse(store.rules()[0].enabled)
-        // Neither does the acknowledgement, although the new list isn't here yet.
-        store.acknowledged(op, true)
+        // The server's list with the change comes first, then the acknowledgement.
+        store.replaceRules(3, listOf(alarm("a", enabled = false, version = 3), alarm("b")))
+        store.acknowledged(op)
         assertTrue(store.dao.outbox().isEmpty())
         assertFalse(store.rules()[0].enabled)
         assertFalse(store.rulesFlow.first()[0].enabled)
@@ -62,10 +63,21 @@ class StoreTest {
         store.replaceRules(1, listOf(alarm("a")))
         val op = store.queueOp("rule.delete", buildJsonObject { put("id", "a") })
         assertTrue(store.rules().isEmpty())
-        store.acknowledged(op, false)
+        store.acknowledged(op)
         assertEquals(1, store.rules().size)
         assertTrue(store.dao.outbox().isEmpty())
-        store.acknowledged("o_unknown", true)
+        store.acknowledged("o_unknown")
+    }
+
+    /** Turned off here, but the answer got lost. Meanwhile the agent turned it on again, at the owner's wish. */
+    @Test fun `a change that is sent twice doesn't undo what the agent did in between`() = runBlocking {
+        store.replaceRules(1, listOf(alarm("a")))
+        val op = enable("a", false)
+        store.replaceRules(3, listOf(alarm("a", version = 3)))
+        store.acknowledged(op)
+        assertTrue(store.rules()[0].enabled)
+        phone.scheduler.rearm()
+        assertEquals(at("2026-12-14T07:00"), phone.alarms.rule("a")!!.at)
     }
 
     @Test fun `settings merge field by field`() = runBlocking {
@@ -73,7 +85,8 @@ class StoreTest {
         val op = store.queueOp("settings.set", buildJsonObject { put("calendar_check", JsonNull) })
         store.putSettings(Settings(weeklyReport = true))
         assertEquals(Settings(calendarCheck = null, weeklyReport = true), store.settings())
-        store.acknowledged(op, true)
+        store.putSettings(Settings(calendarCheck = null, weeklyReport = true))
+        store.acknowledged(op)
         assertEquals(Settings(calendarCheck = null, weeklyReport = true), store.settingsFlow.first())
     }
 
@@ -99,7 +112,7 @@ class StoreTest {
             assertEquals(if (keep) listOf(true, false) else emptyList(), store.rules().map { it.enabled })
             assertTrue(store.dao.outbox().isEmpty())
             assertTrue(store.laptopUse().isEmpty())
-            assertEquals(0L, store.rev())
+            assertEquals("so that a new server sends its list, even an empty one", -1L, store.rev())
             assertEquals(Settings(), store.settings())
             assertFalse(store.paired())
         }

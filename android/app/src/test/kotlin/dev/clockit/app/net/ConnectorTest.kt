@@ -68,7 +68,7 @@ class ConnectorTest {
     }
 
     /** The server's end of a socket. */
-    private inner class Line(private val hello: List<String> = listOf(WELCOME), private val acks: Boolean = true, private val pongs: Boolean = true) : WebSocketListener() {
+    private inner class Line(private val hello: List<String> = listOf(WELCOME), private val acks: Boolean = true, private val pongs: Boolean = true, private val news: String? = null) : WebSocketListener() {
         val heard = CopyOnWriteArrayList<JsonObject>()
         @Volatile var socket: WebSocket? = null
         override fun onOpen(webSocket: WebSocket, response: Response) { socket = webSocket }
@@ -78,6 +78,8 @@ class ConnectorTest {
             heard += message
             if (type(message) == "hello") hello.forEach(webSocket::send)
             val id = when (type(message)) { "op" -> message.text("op_id"); "fired" -> message.text("id"); "day" -> "day:" + message.text("date"); else -> return }
+            // Like the server: first the new list, then the acknowledgement.
+            if (type(message) == "op") news?.let(webSocket::send)
             if (acks) webSocket.send("""{"type":"ack","op_id":"$id","ok":true}""")
         }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, reason) }
@@ -88,10 +90,10 @@ class ConnectorTest {
     private fun type(message: JsonObject) = message.text("type")
     private fun JsonObject.text(name: String) = getValue(name).jsonPrimitive.content
     private fun expect(line: Line) = line.also { server.enqueue(MockResponse.Builder().webSocketUpgrade(it).build()) }
-    private fun rules(rev: Int, vararg ids: String, version: Int = 1) = buildJsonObject {
+    private fun rules(rev: Int, vararg ids: String, version: Int = 1, enabled: Boolean = true) = buildJsonObject {
         put("type", "rules")
         put("rev", rev)
-        put("rules", JsonArray(ids.map { Wire.ruleToJson(alarm(it, version = version)) }))
+        put("rules", JsonArray(ids.map { Wire.ruleToJson(alarm(it, version = version, enabled = enabled)) }))
     }.toString()
 
     @Test fun `hello, rules, and what will ring`() = runBlocking {
@@ -104,7 +106,7 @@ class ConnectorTest {
         assertEquals("Bearer ckd_key", request.headers["Authorization"])
         val hello = line.heard.first()
         assertEquals("Asia/Kolkata", hello.text("tz"))
-        assertEquals("0", hello.text("rev"))
+        assertEquals("-1", hello.text("rev"))
         val rule = line.last("armed").getValue("rules").jsonArray.single().jsonObject
         assertEquals("a", rule.text("id"))
         assertEquals(at("2026-12-14T07:00").toString(), rule.text("next_at"))
@@ -115,7 +117,7 @@ class ConnectorTest {
 
     @Test fun `ops go out once and disappear when acknowledged`() = runBlocking {
         phone.store.replaceRules(7, listOf(alarm("a")))
-        val line = expect(Line())
+        val line = expect(Line(news = rules(8, "a", version = 2, enabled = false)))
         connector.start()
         eventually("connected") { connector.connected.value }
         phone.store.queueOp("rule.enable", buildJsonObject { put("id", "a"); put("enabled", false) })
@@ -217,7 +219,7 @@ class ConnectorTest {
         phone.store.replaceRules(7, listOf(alarm("a")), build = 5)
         assertEquals("7", Store.parse(sync.hello()).text("rev"))
         phone.store.replaceRules(7, listOf(alarm("a")), build = 4)
-        assertEquals("0", Store.parse(sync.hello()).text("rev"))
+        assertEquals("-1", Store.parse(sync.hello()).text("rev"))
     }
 
     @Test fun `late laptop activity can make a sleep alarm earlier`() = runBlocking {

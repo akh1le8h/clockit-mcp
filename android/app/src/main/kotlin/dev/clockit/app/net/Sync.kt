@@ -119,7 +119,7 @@ class Sync(
                     }
                     is ToPhone.RoutineChanged -> routine(message.date, message.routine)
                     is ToPhone.Ack -> {
-                        store.acknowledged(message.opId, message.ok)
+                        store.acknowledged(message.opId)
                         if (!message.ok) {
                             Log.w("The server refused a message: ${message.error}")
                             rearm = true

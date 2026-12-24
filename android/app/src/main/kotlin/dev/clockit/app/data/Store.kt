@@ -41,10 +41,11 @@ class Store(private val db: RingDb, private val now: () -> Long) {
         null
     }
 
-    suspend fun rev(): Long = dao.meta(REV)?.toLongOrNull() ?: 0
+    /** -1 without a list from the server: a new server is at 0 and wouldn't send its empty one. */
+    suspend fun rev(): Long = dao.meta(REV)?.toLongOrNull() ?: -1
 
     /** For hello. An older app may have dropped fields it didn't know, so after an update the rules are fetched anew. */
-    suspend fun revFor(build: Int): Long = if (dao.meta(RULES_BY) == build.toString()) rev() else 0
+    suspend fun revFor(build: Int): Long = if (dao.meta(RULES_BY) == build.toString()) rev() else -1
 
     /** Takes a new list from the server. Gives back the ids of the rules that are new or changed. */
     suspend fun replaceRules(rev: Long, rules: List<Rule>, build: Int = 0): Set<String> = db.withTransaction {
@@ -88,18 +89,11 @@ class Store(private val db: RingDb, private val now: () -> Long) {
     suspend fun setPaired() = dao.putMeta(Meta(PAIRED, "yes"))
 
     /**
-     * The server has dealt with a message. An op it took becomes part of the stored list at once, so nothing jumps back
-     * to the old state while the new list is on its way. An op it refused is dropped, which takes the change back.
+     * The server has dealt with a message, or refused it. The list that includes a change always arrives before its
+     * acknowledgement, so there is nothing to work in here. It would even be wrong: after a resend, the agent may have
+     * changed the same rule since, and the old change would undo that on this phone only.
      */
-    suspend fun acknowledged(opId: String, ok: Boolean) = db.withTransaction {
-        val outgoing = dao.outgoing(opId) ?: return@withTransaction
-        val op = op(outgoing)
-        if (ok && op != null) {
-            if (op.op.startsWith("rule.")) write(Wire.applyPending(dao.rules().mapNotNull(::read), listOf(op)))
-            if (op.op == "settings.set") writeSettings(merge(storedSettings(), op.data))
-        }
-        dao.deleteOutgoing(opId)
-    }
+    suspend fun acknowledged(opId: String) = dao.deleteOutgoing(opId)
 
     fun op(outgoing: Outgoing): ToServer.Op? {
         if (outgoing.kind != "op") return null
@@ -126,7 +120,6 @@ class Store(private val db: RingDb, private val now: () -> Long) {
         try { PLAIN.decodeFromString(Settings.serializer(), it) } catch (e: Exception) { null }
     } ?: Settings()
 
-    private suspend fun storedSettings() = settings(dao.meta(SETTINGS))
     private suspend fun writeSettings(settings: Settings) =
         dao.putMeta(Meta(SETTINGS, PLAIN.encodeToString(Settings.serializer(), settings)))
 
