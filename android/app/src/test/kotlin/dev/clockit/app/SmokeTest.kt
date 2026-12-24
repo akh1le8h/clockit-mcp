@@ -63,6 +63,28 @@ class SmokeTest {
         assertTrue(graph.ringer.ringing.isEmpty())
     }
 
+    @Test fun `a pairing link is only a question, and turning the phone keeps it`() = runBlocking {
+        val text = "clockit://pair?v=1&u=https%3A%2F%2Fclockit.example.workers.dev&s=abc_DEF-123"
+        val main = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(text))).setup()
+        graph.clockIt.ready()
+        idle()
+        assertEquals(text, main.get().link)
+        main.recreate()
+        idle()
+        assertEquals(text, main.get().link)
+        assertEquals("nothing happens without an answer", null, graph.prefs.account())
+        main.pause().stop().destroy()
+        Unit
+    }
+
+    @Test fun `errors are logged without what they quote`() {
+        val error = IllegalStateException("clockit.example", java.io.IOException("Doctor at nine"))
+        val text = Log.about(error)
+        assertTrue("IllegalStateException" in text && "IOException" in text && "SmokeTest" in text)
+        assertTrue("Doctor" !in text && "example" !in text)
+        assertEquals("", Log.about(null))
+    }
+
     @Test fun `the app opens`() = runBlocking {
         val main = Robolectric.buildActivity(MainActivity::class.java).setup()
         graph.clockIt.ready()

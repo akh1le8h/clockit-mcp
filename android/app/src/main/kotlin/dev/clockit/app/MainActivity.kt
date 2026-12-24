@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -19,11 +20,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -46,7 +50,9 @@ class MainActivity : ComponentActivity(), Screen {
     private var ready by mutableStateOf(false)
     private var start by mutableStateOf<Start?>(null)
     private var opened by mutableIntStateOf(0)
-    private var link by mutableStateOf<PairLink?>(null)
+    /** The text of the pairing link the owner is asked about. */
+    internal var link by mutableStateOf<String?>(null)
+        private set
     private var keepRules by mutableStateOf<CompletableDeferred<Boolean>?>(null)
     private var asked: Permission? = null
 
@@ -63,7 +69,13 @@ class MainActivity : ComponentActivity(), Screen {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) follow(intent)
+        if (savedInstanceState == null) {
+            follow(intent)
+        } else {
+            // Turning the phone keeps the page and the question.
+            opened = savedInstanceState.getInt(OPENED)
+            link = savedInstanceState.getString(LINK)
+        }
         lifecycleScope.launch {
             graph.clockIt.ready()
             ready = true
@@ -80,11 +92,17 @@ class MainActivity : ComponentActivity(), Screen {
                     ClockItApp(graph.clockIt, start, BuildConfig.VERSION_NAME) { onCode, modifier -> Scanner(onCode, modifier) }
                 }
                 Dialogs {
-                    link?.let { PairDialog(it) }
+                    link?.let { PairLink.parse(it, BuildConfig.DEBUG) }?.let { PairDialog(it) }
                     keepRules?.let { KeepRulesDialog(it) }
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(OPENED, opened)
+        outState.putString(LINK, link)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -113,7 +131,7 @@ class MainActivity : ComponentActivity(), Screen {
     private fun follow(intent: Intent) {
         val data = intent.dataString
         if (intent.action == Intent.ACTION_VIEW && data != null) {
-            link = PairLink.parse(data, BuildConfig.DEBUG)
+            link = data.takeIf { PairLink.parse(it, BuildConfig.DEBUG) != null }
             if (link == null) Toast.makeText(this, R.string.pair_bad_address, Toast.LENGTH_LONG).show()
             return
         }
@@ -180,12 +198,18 @@ class MainActivity : ComponentActivity(), Screen {
     private fun PairDialog(link: PairLink) {
         val connection by graph.clockIt.connection.collectAsStateWithLifecycle()
         val current = connection.server
+        NothingOnTop()
         val text = stringResource(R.string.pair_text, link.server) +
             if (current != null && current != link.server) "\n\n" + stringResource(R.string.pair_replaces, current) else ""
         AlertDialog(
             onDismissRequest = { this.link = null },
             title = { Text(stringResource(R.string.pair_title)) },
-            text = { Text(text) },
+            text = {
+                Text(text)
+                // A tap that went through another app's window doesn't count.
+                val view = LocalView.current
+                SideEffect { view.rootView.filterTouchesWhenObscured = true }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     this.link = null
@@ -194,6 +218,16 @@ class MainActivity : ComponentActivity(), Screen {
             },
             dismissButton = { TextButton(onClick = { this.link = null }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+
+    /** Keeps other apps from covering the question, so that nobody agrees to something they can't read. From Android 12 on. */
+    @Composable
+    private fun NothingOnTop() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        DisposableEffect(Unit) {
+            window.setHideOverlayWindows(true)
+            onDispose { window.setHideOverlayWindows(false) }
+        }
     }
 
     private fun pair(link: PairLink) {
@@ -225,6 +259,8 @@ class MainActivity : ComponentActivity(), Screen {
     }
 
     companion object {
+        private const val OPENED = "opened"
+        private const val LINK = "link"
         private const val OPEN = "open"
         private const val OPEN_ID = "id"
         const val OPEN_ROUTINE = "routine"
