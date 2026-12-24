@@ -81,6 +81,7 @@ function streak(habit: string, dates: Set<string>, end: string): Streak | null {
 export function streaks(routines: Map<string, Routine>, facts: Map<string, DayFacts>, end: string): Streak[] {
   const habits = new Map<string, { name: string; dates: Set<string> }>();
   for (const [date, routine] of routines) {
+    if (date > end) continue;
     for (const block of routine.blocks) {
       if (!block.habit || block.plan?.result === "missed") continue;
       const key = block.habit.toLowerCase();

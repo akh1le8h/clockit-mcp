@@ -620,6 +620,14 @@ describe("routine", () => {
     expect(today.text).toContain('- 2026-12-14 to 2026-12-16, all day: "Trip"');
   });
 
+  it("names a habit in an earlier period as it was spelled then", async () => {
+    const { streaks } = await import("../src/stats.ts");
+    const day = (habit: string) => ({ sorted_at: 0, totals: {}, corrections: [], blocks: [{ habit, plan: null }] }) as never;
+    const routines = new Map([["2026-12-06", day("Gym")], ["2026-12-13", day("gym")]]);
+    expect(streaks(routines, new Map(), "2026-12-06")).toEqual([{ habit: "Gym", days: 1, best: 1, last: "2026-12-06" }]);
+    expect(streaks(routines, new Map(), "2026-12-13")[0]!.habit).toBe("gym");
+  });
+
   it("counts only sorted days in the statistics, with plans and streaks", async () => {
     const { key } = await pairPhone();
     await sync(key, ["2026-12-13", "2026-12-12", "2026-12-11"].map((date) => ({ type: "day", date, data: facts({ first_30_min_ms: date === "2026-12-11" ? 900_000 : 0 }) })));
