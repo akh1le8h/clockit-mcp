@@ -158,9 +158,9 @@ fun notify(id: String, time: String = "07:00", how: How.Notify = How.Notify(), w
 fun history(): HistoryDb = Room.inMemoryDatabaseBuilder(context(), HistoryDb::class.java).allowMainThreadQueries().build()
 
 private var files = 0
-fun prefs(): Prefs {
+fun prefs(seal: KeySeal = seal()): Prefs {
     val file = File(context().cacheDir, "test-${files++}-${System.nanoTime()}.preferences_pb")
-    return Prefs(PreferenceDataStoreFactory.create { file }, seal())
+    return Prefs(PreferenceDataStoreFactory.create { file }, seal)
 }
 
 fun seal() = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES").let { key -> KeySeal { key } }

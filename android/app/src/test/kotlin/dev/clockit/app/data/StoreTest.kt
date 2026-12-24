@@ -139,6 +139,22 @@ class StoreTest {
         assertFalse(Account("https://a.example", "ckd_secret").toString().contains("ckd_secret"))
     }
 
+    @Test fun `a Keystore that doesn't answer for a moment doesn't end the pairing`() = runBlocking {
+        val key = javax.crypto.spec.SecretKeySpec(ByteArray(32), "AES")
+        var use: () -> javax.crypto.SecretKey = { key }
+        val prefs = prefs(KeySeal { use() })
+        prefs.pair(Account("https://a.example", "ckd_1"))
+        use = { throw java.security.ProviderException("Keystore operation failed") }
+        assertNull(prefs.account())
+        assertFalse(prefs.rejected())
+        use = { key }
+        assertEquals("ckd_1", prefs.account()!!.key)
+        // The key is gone and Android made a new one.
+        use = { javax.crypto.spec.SecretKeySpec(ByteArray(32) { 1 }, "AES") }
+        assertNull(prefs.account())
+        assertTrue(prefs.rejected())
+    }
+
     @Test fun `pairing and the look survive`() = runBlocking {
         val prefs = prefs()
         assertNull(prefs.account())

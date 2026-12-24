@@ -1,5 +1,6 @@
 package dev.clockit.app.data
 
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import javax.crypto.AEADBadTagException
 
 /** The server this phone is paired with. */
 class Account(val server: String, val key: String) {
@@ -50,7 +52,7 @@ class Prefs(private val data: DataStore<Preferences>, private val seal: KeySeal)
         Link(p[SERVER], p[REJECTED] ?: false, p[LAST_SYNC], status(p[STATUS]))
     }.distinctUntilChanged()
 
-    /** Null while not paired. */
+    /** Null while not paired, or while the Keystore doesn't answer. Only a key that is lost for good asks for a new pairing. */
     suspend fun account(): Account? {
         val p = data.data.first()
         val server = p[SERVER] ?: return null
@@ -58,8 +60,13 @@ class Prefs(private val data: DataStore<Preferences>, private val seal: KeySeal)
         return try {
             Account(server, seal.open(sealed))
         } catch (e: Exception) {
-            Log.e("The device key can't be read any more, the phone has to be paired again")
-            setRejected()
+            val lost = e is AEADBadTagException || e is KeyPermanentlyInvalidatedException || e is IllegalArgumentException || e is IndexOutOfBoundsException
+            if (lost) {
+                Log.e("The device key can't be read any more, the phone has to be paired again")
+                setRejected()
+            } else {
+                Log.w("The device key can't be read right now", e)
+            }
             null
         }
     }
