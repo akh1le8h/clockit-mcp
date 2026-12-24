@@ -42,6 +42,8 @@ describe("the protocol", () => {
     const { access_token } = await agent();
     expect((await mcp(access_token, "tools/list", {}, { accept: "application/json" })).status).toBe(200);
     expect((await post("/mcp", "{", { authorization: `Bearer ${access_token}` })).status).toBe(400);
+    const { result } = (await (await mcp(access_token, "tools/call", { name: "list_rules", arguments: null })).json()) as { result: Record<string, any> };
+    expect(result.structuredContent.rules).toEqual([]);
   });
 
   it("lists exactly the tools of PROTOCOL.md, described and annotated", async () => {
@@ -145,6 +147,40 @@ describe("rules", () => {
     expect(answer.data.rule).toMatchObject({ next: null, note: "no_calendar" });
   });
 
+  it("says what else keeps a rule from doing anything", async () => {
+    const { key } = await pairPhone();
+    await obedientPhone(key);
+    const { access_token } = await agent();
+    const stretch = { title: "Stretch", when: { type: "interval", every_min: 120, during: "laptop" }, how: { type: "notify" }, repeat: { type: "daily" } };
+    expect((await use(access_token, "create_rule", stretch)).text).toContain("no laptop is connected to ClockIt, so this never goes off");
+    await addLaptop();
+    expect((await use(access_token, "create_rule", stretch)).data.rule.problem).toBe(null);
+    await sync(key, [], hello({ permissions: { notifications: false } }));
+    expect((await use(access_token, "create_rule", stretch)).text).toContain("doesn't let ClockIt show notifications, so nothing will show");
+    expect((await use(access_token, "create_rule", ALARM)).text).toContain("has no screen to stop or snooze it");
+    expect((await use(access_token, "list_rules")).text).toContain("nothing will show");
+  });
+
+  it("doesn't take an old report for the next time", async () => {
+    const { key } = await pairPhone();
+    const first = (await agent()).access_token;
+    const { id } = (await use(first, "create_rule", ALARM)).data.rule;
+    const rule = { id, version: 1, next_at: at("2026-12-15T06:30"), date: "2026-12-15", note: null };
+    await sync(key, [{ type: "armed", rev: 1, sleep_start: null, rules: [rule] }]);
+    travel(DAY);
+    const { access_token } = await agent();
+    const listed = await use(access_token, "list_rules");
+    expect(listed.text).toContain("It was due Tue 15 Dec 06:30. The phone hasn't said what comes next.");
+    expect(listed.data.rules[0].next).toBe(null);
+    const status = await use(access_token, "get_status");
+    expect(status.text).toContain('The phone hasn\'t said when this alarm goes off next: "Gym".');
+    expect(status.text).not.toContain("No alarm is coming up");
+    expect(status.data.alarms_without_known_time).toEqual([{ id, title: "Gym" }]);
+    await use(access_token, "update_rule", { id, enabled: false });
+    expect((await use(access_token, "list_rules")).text).toContain("Turned off, but the phone doesn't know yet, so it can still go off.");
+    expect((await use(access_token, "get_status")).text).toContain("No alarm is coming up.");
+  });
+
   it("waits up to 3 seconds without holding up others", async () => {
     const { key } = await pairPhone();
     const phone = await connect(key);
@@ -170,6 +206,8 @@ describe("rules", () => {
     expect(await change({ how: { type: "notify", message: "Go", snooze: null } })).toMatchObject({ how: { type: "notify", message: "Go" }, when: ALARM.when, enabled: false });
     expect(await change({ repeat: { type: "days", days: ["sun", "tue"] } })).toMatchObject({ repeat: { type: "days", days: ["tue", "sun"] } });
     await inHub((hub) => expect(hub.rules.find(id)!.version).toBe(4));
+    // Null is the same as leaving it out, as in create_rule.
+    expect(await change({ how: { type: "notify", message: "Go", again_every_min: null, until: null } })).toMatchObject({ how: { type: "notify", message: "Go" } });
     // The same again isn't a change.
     await change({ title: "Gym", enabled: false });
     await inHub((hub) => expect([hub.rules.find(id)!.version, hub.rules.rev]).toEqual([4, 4]));
@@ -201,6 +239,14 @@ describe("rules", () => {
     expect((await once("09:59")).text).toContain("2026-12-14 09:59 has passed. It is 2026-12-14T10:00 (mon) in Asia/Kolkata.");
     expect((await once("10:01")).isError).toBe(false);
     expect((await once("09:59", "2026-12-15")).isError).toBe(false);
+    const today = (when: object, how: object = { type: "alarm" }, date = "2026-12-14") => use(access_token, "create_rule", { title: "x", when, how, repeat: { type: "once", date } });
+    expect((await today({ type: "sleep", after_min: 480, not_after: "09:00" })).text).toContain("2026-12-14 09:00 has passed.");
+    expect((await today({ type: "sleep", after_min: 480 })).isError).toBe(false);
+    expect((await today({ type: "interval", every_min: 30, during: "always", from: "08:00", to: "10:00" })).isError).toBe(true);
+    expect((await today({ type: "interval", every_min: 30, during: "always" })).isError).toBe(false);
+    // Quiet time that has begun and isn't over yet still counts.
+    expect((await today({ type: "window", from: "23:00", to: "11:00" }, { type: "mute" }, "2026-12-13")).isError).toBe(false);
+    expect((await today({ type: "window", from: "23:00", to: "07:00" }, { type: "mute" }, "2026-12-13")).isError).toBe(true);
   });
 
   it("skips the next time the phone named, and takes it back", async () => {
@@ -221,6 +267,17 @@ describe("rules", () => {
     const moved = await use(access_token, "update_rule", { id, when: { type: "time", at: "07:00" } });
     expect(moved.data.rule.skip_date).toBe(null);
     phone.socket.close(1000);
+  });
+
+  it("turns a one-time rule on again when its skip is taken back", async () => {
+    const { key } = await pairPhone();
+    await obedientPhone(key, (rule) => (rule.skip_date ? { next_at: null, date: null, note: rule.enabled ? "finished" : "off" } : {}));
+    const { access_token } = await agent();
+    const { id } = (await use(access_token, "create_rule", { ...ALARM, repeat: { type: "once", date: "2026-12-15" } })).data.rule;
+    expect((await use(access_token, "skip_next", { id })).data.rule).toMatchObject({ skip_date: "2026-12-15", enabled: false });
+    const back = await use(access_token, "skip_next", { id, skip: false });
+    expect(back.data.rule).toMatchObject({ skip_date: null, enabled: true });
+    expect(back.text).toContain("Next: Tue 15 Dec 06:30.");
   });
 
   it("deletes for good", async () => {
@@ -268,7 +325,7 @@ describe("status, settings and calendar", () => {
     expect(answer.text).toContain("Phone: Pixel 9, offline since Mon 14 Dec 10:00.");
     expect(answer.text).toContain("Calendar (without it");
     expect(answer.text).toContain('Next alarm: "Gym", Tue 15 Dec 06:30, as of the phone\'s last contact.');
-    expect(answer.text).toContain("Asleep since 02:00.");
+    expect(answer.text).toContain("Asleep since 02:00, as the phone said at Mon 14 Dec 10:00.");
     expect(answer.data).toMatchObject({
       now: "2026-12-14T10:00",
       weekday: "mon",
@@ -548,6 +605,19 @@ describe("routine", () => {
       expect(text).toContain(line);
     }
     expect(data).toMatchObject({ date: "2026-12-13", phone: { final: true, screen_minutes: 240 }, laptop: { minutes: 120, intervals: [{ from: "2026-12-13T21:00", to: "2026-12-13T23:00" }] }, routine: null });
+  });
+
+  it("says when it doesn't know what was in the calendar", async () => {
+    const { key } = await pairPhone();
+    const { access_token } = await agent();
+    const trip = { id: "1", title: "Trip", start: at("2026-12-14T00:00"), end: at("2026-12-17T00:00"), all_day: true, declined: false, calendar: "Home" };
+    await sync(key, [{ type: "calendar", read_at: NOW, from: "2026-12-14", to: "2026-12-27", events: [trip] }]);
+    const yesterday = await use(access_token, "get_day", { date: "yesterday" });
+    expect(yesterday.text).toContain("What was in the calendar isn't known: the phone's last reading covers 2026-12-14 to 2026-12-27.");
+    expect(yesterday.data.calendar_known).toBe(false);
+    const today = await use(access_token, "get_day", { date: "today" });
+    expect(today.data.calendar_known).toBe(true);
+    expect(today.text).toContain('- 2026-12-14 to 2026-12-16, all day: "Trip"');
   });
 
   it("counts only sorted days in the statistics, with plans and streaks", async () => {

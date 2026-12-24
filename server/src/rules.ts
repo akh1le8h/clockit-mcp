@@ -108,7 +108,7 @@ export const MAX_TITLE = 80;
 export const MAX_PROMPT = 1000;
 
 /** Agents like to send null for a field they don't want. */
-const withoutNulls = (value: unknown) =>
+export const withoutNulls = (value: unknown) =>
   isObject(value) ? Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== null)) : value;
 
 /** The first thing wrong with some input, as a sentence: "when.at must be …". */

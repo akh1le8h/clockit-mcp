@@ -54,7 +54,7 @@ const allowed = (hub: Hub, permission: string) => hub.db.get<Record<string, bool
 const NOTES: Record<string, string> = {
   unsupported: "The app is too old for this kind of rule and won't run it. The owner needs to update the app.",
   waiting: "It is still waiting to be set up.",
-  off: "It is turned off.",
+  off: "It is turned off, so it won't go off. update_rule with enabled true turns it on.",
   no_calendar: "The phone can't read the calendar, so it won't go off. The owner can allow it in ClockIt's settings on the phone.",
   no_events: "There is no event ahead in the calendar, so nothing is planned yet.",
   no_usage_access: "ClockIt has no usage access, so it can't tell when the owner falls asleep or uses the phone. The owner can allow it in ClockIt's settings on the phone.",
@@ -64,6 +64,19 @@ const NOTES: Record<string, string> = {
 };
 
 const noteText = (note: string | null) => (note ? (NOTES[note] ?? `The phone reports: ${oneLine(note, 40)}.`) : null);
+
+/** What keeps a rule from doing what it says although the phone has it and reports nothing wrong. */
+function problemOf(hub: Hub, rule: Rule): string | null {
+  if (!rule.enabled || rule.status === "waiting" || !phoneOf(hub)) return null;
+  if (!allowed(hub, "notifications") && rule.how?.type !== "mute") {
+    const effect = rule.how?.type === "alarm" ? "this alarm has no screen to stop or snooze it" : "nothing will show";
+    return `But the phone doesn't let ClockIt show notifications, so ${effect}. The owner can allow it in ClockIt's settings on the phone.`;
+  }
+  if (rule.when?.type === "interval" && rule.when.during === "laptop" && !laptopsOf(hub).length) {
+    return "But no laptop is connected to ClockIt, so this never goes off. The owner can add one at /setup on this server.";
+  }
+  return null;
+}
 
 interface PhoneState {
   phone: "has_it" | "not_confirmed" | "offline" | "not_paired";
@@ -80,9 +93,13 @@ async function reached(hub: Hub, done: () => boolean, next: () => string | null)
   return { phone: "offline", text: "The phone is offline. It gets this when it reconnects, and until then it follows the old rules." };
 }
 
+/** A time the phone reported before it went offline can lie in the past by now. Then nobody here knows the next one. */
+const isOver = (at: number | null) => at !== null && at < clock.now();
+
 function nextText(hub: Hub, rule: Rule): string | null {
   const next = nextOf(hub, rule);
   if (!next) return null;
+  if (isOver(next.next_at)) return `It was due ${plainTime(next.next_at!, hub.zone)}. The phone hasn't said what comes next.`;
   const moves = rule.when?.type === "sleep" && next.next_at !== null ? " It moves with when the owner really falls asleep." : "";
   const at = next.next_at === null ? null : `Next: ${plainTime(next.next_at, hub.zone)}.${moves}`;
   return [at, noteText(next.note) ?? (next.next_at === null ? "It has no next time." : null)].filter(Boolean).join(" ");
@@ -105,8 +122,9 @@ function ruleData(hub: Hub, rule: Rule): Record<string, unknown> {
     subtitle: subtitle(rule),
     prompt: rule.prompt,
     phone_has_it: next !== null,
-    next: clockOf(hub, next?.next_at ?? null),
+    next: isOver(next?.next_at ?? null) ? null : clockOf(hub, next?.next_at ?? null),
     note: next?.note ?? null,
+    problem: problemOf(hub, rule),
   };
 }
 
@@ -116,7 +134,7 @@ async function changed(hub: Hub, rule: Rule, what: string): Promise<Answer> {
   const now = hub.rules.find(rule.id) ?? rule;
   const off = !now.enabled && state.phone !== "has_it" && "It is turned off.";
   return {
-    text: lines(`${what} ${explain(now)}`, off, state.text, now.status === "active" && zoneNote(hub)),
+    text: lines(`${what} ${explain(now)}`, off, state.text, problemOf(hub, now), now.status === "active" && zoneNote(hub)),
     data: { rule: ruleData(hub, now), phone: state.phone, time_zone: hub.zone },
   };
 }
@@ -125,9 +143,12 @@ async function changed(hub: Hub, rule: Rule, what: string): Promise<Answer> {
 function checkAhead(hub: Hub, when: When, repeat: Repeat): void {
   if (repeat.type !== "once") return;
   const now = toLocal(clock.now(), hub.zone);
-  const at = when.type === "time" ? when.at : "23:59";
-  if (`${repeat.date}T${at}` <= now) {
-    throw new Problem("in_the_past", `${repeat.date}${when.type === "time" ? ` ${when.at}` : ""} has passed. It is ${now} (${weekday(now.slice(0, 10))}) in ${hub.zone}.`);
+  // The last moment at which it could still do something. A window can end the next day.
+  const at =
+    when.type === "time" ? when.at : when.type === "sleep" ? when.not_after : when.type === "event" ? "23:59" : (when.to ?? "23:59");
+  const date = when.type === "window" && when.to <= when.from ? addDays(repeat.date, 1) : repeat.date;
+  if (`${date}T${at}` <= now) {
+    throw new Problem("in_the_past", `${date} ${at} has passed. It is ${now} (${weekday(now.slice(0, 10))}) in ${hub.zone}.`);
   }
 }
 
@@ -152,7 +173,10 @@ const listRules = tool({
       return found ? { at: clockOf(hub, found.at), result: found.result, reason: found.reason } : null;
     };
     const text = rules.map((rule) => {
-      const state = rule.status === "waiting" ? "" : !rule.enabled ? " Turned off." : ` ${nextText(hub, rule) ?? "The phone doesn't have this version yet."}`;
+      const behind = nextOf(hub, rule) === null && phoneOf(hub);
+      const off = behind ? " Turned off, but the phone doesn't know yet, so it can still go off." : " Turned off.";
+      const on = [nextText(hub, rule) ?? "The phone doesn't have this version yet.", problemOf(hub, rule)].filter(Boolean).join(" ");
+      const state = rule.status === "waiting" ? "" : rule.enabled ? ` ${on}` : off;
       const skip = rule.skip_date ? ` Skips ${plainDate(rule.skip_date)}.` : "";
       return `- "${rule.title}" (id ${rule.id}): ${explain(rule)}${state}${skip}`;
     });
@@ -197,7 +221,7 @@ function findRule(hub: Hub, id: string): Rule {
 const updateRule = tool({
   name: "update_rule",
   title: "Change a rule",
-  description: `Changes a rule, turns it on or off, or sets up a waiting prompt that the owner typed on the phone. Give the id and only what changes. when, how and repeat are each replaced as a whole.
+  description: `Changes a rule, turns it on or off, or sets up a waiting prompt that the owner typed on the phone. Give the id and only what changes. when, how and repeat are each replaced as a whole, so give all of the part, also what stays the same.
 For a waiting prompt, give when and how, and a short title, because until then the title is the prompt itself. Leave out repeat to keep the days the owner picked on the phone, unless the prompt says otherwise.
 ${RULE_HELP}`,
   input: z.strictObject({
@@ -246,7 +270,10 @@ const skipNext = tool({
     const rule = findRule(hub, id);
     if (!skip) {
       const what = rule.skip_date ? `"${rule.title}" won't skip ${plainDate(rule.skip_date)} any more.` : `"${rule.title}" had nothing to skip.`;
-      return changed(hub, hub.rules.change(id, { skip_date: null }), what);
+      // Skipping its only day turned it off.
+      const again = !rule.enabled && rule.when && rule.repeat.type === "once" && rule.repeat.date === rule.skip_date;
+      if (again) checkAhead(hub, rule.when!, rule.repeat);
+      return changed(hub, hub.rules.change(id, { skip_date: null, ...(again && { enabled: true }) }), what);
     }
     if (rule.status === "waiting") throw new Problem("invalid", "This prompt isn't set up yet, so there is nothing to skip.");
     if (!rule.enabled) throw new Problem("invalid", `"${rule.title}" is turned off, so there is nothing to skip.`);
@@ -311,15 +338,20 @@ const getStatus = tool({
     const permissions = hub.db.get<Record<string, boolean>>("permissions") ?? {};
     const missing = Object.keys(permissions).filter((name) => !permissions[name]);
     const laptops = laptopsOf(hub).map(({ name, last_seen }) => ({ name, last_seen: clockOf(hub, last_seen) }));
-    const next = hub.rules
-      .all()
-      .filter((rule) => rule.enabled && rule.how?.type === "alarm")
+    const alarms = hub.rules.all().filter((rule) => rule.enabled && rule.how?.type === "alarm");
+    const next = alarms
       .flatMap((rule) => {
         const at = nextOf(hub, rule)?.next_at;
         return at && at > now ? [{ id: rule.id, title: rule.title, at }] : [];
       })
       .sort((a, b) => a.at - b.at)[0];
-    const start = armedOf(hub)?.sleep_start;
+    // Changed while the phone was away, or due since it was last heard.
+    const unknown = alarms.filter((rule) => {
+      const state = nextOf(hub, rule);
+      return !state || isOver(state.next_at);
+    });
+    const armed = armedOf(hub);
+    const start = armed?.sleep_start;
     const asleep = start && now - start < 24 * HOUR ? start : null;
     const local = toLocal(now, hub.zone);
     const phoneText = !phone
@@ -332,8 +364,9 @@ const getStatus = tool({
         phoneText,
         missing.length > 0 && `Missing permissions, which the owner can allow in ClockIt's settings on the phone: ${missing.map((name) => PERMISSIONS[name] ?? name).join("; ")}.`,
         laptops.length > 0 && `Laptops: ${laptops.map((laptop) => `${laptop.name} (last seen ${laptop.last_seen ?? "never"})`).join(", ")}.`,
-        next ? `Next alarm: "${next.title}", ${plainTime(next.at, hub.zone)}${online ? "" : ", as of the phone's last contact"}.` : phone && "No alarm is coming up.",
-        asleep !== null && `Asleep since ${toClock(asleep, hub.zone)}.`,
+        next ? `Next alarm: "${next.title}", ${plainTime(next.at, hub.zone)}${online ? "" : ", as of the phone's last contact"}.` : phone && !unknown.length && "No alarm is coming up.",
+        phone && unknown.length > 0 && `The phone hasn't said when ${unknown.length === 1 ? "this alarm goes" : "these alarms go"} off next: ${unknown.map((rule) => `"${rule.title}"`).join(", ")}.`,
+        asleep !== null && `Asleep since ${toClock(asleep, hub.zone)}, as the phone said at ${plainTime(armed!.at, hub.zone)}.`,
         settingsText(settings),
       ),
       data: {
@@ -344,6 +377,7 @@ const getStatus = tool({
         laptops,
         laptop_in_use: laptopInUse(hub),
         next_alarm: next ? { ...next, at: clockOf(hub, next.at) } : null,
+        alarms_without_known_time: unknown.map(({ id, title }) => ({ id, title })),
         asleep_since: clockOf(hub, asleep),
         settings,
       },
@@ -390,7 +424,8 @@ const eventData = (hub: Hub, event: CalendarReading["events"][number]) => ({
 });
 
 function eventText({ title, start, end, all_day, declined }: ReturnType<typeof eventData>): string {
-  const time = all_day ? `${start} all day` : `${start} to ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end}`;
+  const last = all_day && end > start ? addDays(end, -1) : start;
+  const time = all_day ? `${last > start ? `${start} to ${last}, ` : `${start} `}all day` : `${start} to ${end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end}`;
   return `- ${time}: ${quoted(title)}${declined ? " (declined)" : ""}`;
 }
 
@@ -599,7 +634,9 @@ const getDay = tool({
       .filter(([from, to]) => to > start && from < end && to > from)
       .map(([from, to]) => ({ from: toLocal(Math.max(from, start), zone), to: toLocal(Math.min(to, end), zone) }));
     const laptopTotal = laptopDays(hub, date, date).get(date) ?? 0;
-    const events = (hub.db.get<CalendarReading>("calendar")?.events ?? [])
+    const reading = hub.db.get<CalendarReading>("calendar");
+    const read = reading !== undefined && allowed(hub, "calendar") && reading.from <= date && date <= reading.to;
+    const events = (reading?.events ?? [])
       .filter((event) => event.end > start && event.start < end)
       .sort((a, b) => a.start - b.start)
       .map((event) => eventData(hub, event));
@@ -622,6 +659,7 @@ const getDay = tool({
           ? ["Laptop use:", ...laptop.map((one) => `- ${time(one.from)} to ${time(one.to)}`)]
           : laptopTotal > 0 && `Laptop: ${short(laptopTotal)} in total. The exact times are only kept for 48 hours.`,
         events.length > 0 && ["Calendar:", ...events.map(eventText)],
+        !read && `What was in the calendar isn't known: ${reading ? `the phone's last reading covers ${reading.from} to ${reading.to}` : "the phone hasn't sent it"}. Don't take this for a day without plans.`,
         fired.length > 0 && ["Alarms and reminders:", ...fired.map((one) => `- ${time(one.at)} "${one.title}" ${one.result}${one.reason ? ` (${one.reason})` : ""}`)],
         corrections.length > 0 && ["The owner said, and this stays whatever you save:", ...corrections.map((one) => `- ${time(one.from)} to ${time(one.to)} ${one.title} (${one.category})`)],
         habits.length > 0 && `Habit names used lately: ${habits.join(", ")}.`,
@@ -644,6 +682,7 @@ const getDay = tool({
           : null,
         laptop: { minutes: minutes(laptopTotal), intervals: laptop },
         calendar: events,
+        calendar_known: read,
         fired,
         corrections,
         habits_used_lately: habits,

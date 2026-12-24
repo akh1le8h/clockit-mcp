@@ -3,7 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { CallToolRequestSchema, type CallToolResult, ListToolsRequestSchema, type Tool as ToolInfo } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { Hub } from "../hub.ts";
-import { checkParts, parse, repeatPhrase, type Rule } from "../rules.ts";
+import { checkParts, parse, repeatPhrase, type Rule, withoutNulls } from "../rules.ts";
 import { isObject, MAX_BODY, oneLine, Problem } from "../util.ts";
 import { TOOLS } from "./tools.ts";
 
@@ -79,7 +79,10 @@ async function call(hub: Hub, name: string, given: unknown): Promise<CallToolRes
     let args = isObject(given) ? { ...given } : {};
     // Agents like to send null for what they leave out. Only settings give it a meaning.
     if (name !== "update_settings") args = Object.fromEntries(Object.entries(args).filter(([, value]) => value !== null));
-    // These have more to say about what is wrong than a schema can, and forgive nulls inside.
+    if (name === "create_rule" || name === "update_rule") {
+      for (const part of ["when", "how", "repeat"]) if (part in args) args[part] = withoutNulls(args[part]);
+    }
+    // These have more to say about what is wrong than a schema can.
     if (name === "create_rule" && args.when && args.how && args.repeat) {
       Object.assign(args, checkParts({ when: args.when, how: args.how, repeat: args.repeat }));
     }
@@ -98,6 +101,10 @@ export async function answerAgent(hub: Hub, request: Request, text: string): Pro
     body = JSON.parse(text);
   } catch {
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error: Invalid JSON" } }, { status: 400 });
+  }
+  // Some clients send null for a tool that takes nothing, which the SDK refuses with an error no agent can use.
+  for (const message of Array.isArray(body) ? body : [body]) {
+    if (isObject(message) && isObject(message.params) && message.params.arguments === null) delete message.params.arguments;
   }
   const server = new Server(
     { name: "clockit", title: "ClockIt", version: "0.1.0" },
