@@ -88,10 +88,12 @@ class PhoneFactsTest {
     @Test fun `the server hears that alarms make no sound and reminders are off`() {
         val permissions = Permissions(context(), PhoneUsage(context()))
         dev.clockit.app.notice.Notifications(context())
+        val audio = context().getSystemService(android.media.AudioManager::class.java)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 5, 0)
         assertEquals(true, permissions.forServer()["alarm_sound"])
         assertEquals(true, permissions.forServer()["reminders"])
         assertEquals(setOf("notifications", "full_screen", "exact_alarms", "usage", "calendar", "battery", "alarm_sound", "reminders"), permissions.forServer().keys)
-        context().getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_ALARM, 0, 0)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 0, 0)
         val manager = context().getSystemService(android.app.NotificationManager::class.java)
         manager.deleteNotificationChannel("reminders")
         manager.createNotificationChannel(android.app.NotificationChannel("reminders", "Reminders", android.app.NotificationManager.IMPORTANCE_NONE))

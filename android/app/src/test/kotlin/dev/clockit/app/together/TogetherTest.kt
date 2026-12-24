@@ -159,10 +159,10 @@ class TogetherTest {
             assertEquals(today.toString(), status.text("now")!!.take(10))
             for ((name, on) in graph.permissions.forServer()) assertEquals(name, on.toString(), status.text("phone", "permissions", name))
             assertEquals("true", status.text("phone", "permissions", "alarm_sound"))
-            app.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_ALARM, 0, 0)
+            alarmVolume(0)
             phone.refresh()
             eventually("the agent hears that alarms make no sound") { "only vibrate" in agent.ask("get_status").text }
-            app.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_ALARM, 5, 0)
+            alarmVolume(5)
             phone.refresh()
             eventually("and that they do again") { "only vibrate" !in agent.ask("get_status").text }
             eventually("the phone knows about the agent") { phone.connection.value.agentConnected }
@@ -402,10 +402,14 @@ class TogetherTest {
         assertTrue(problems.joinToString("\n", "${problems.size} parts don't fit:\n"), problems.isEmpty())
     }
 
+    private fun alarmVolume(volume: Int) =
+        app.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_ALARM, volume, 0)
+
     /** Permissions, two days of phone use, and a calendar. */
     private fun prepareThePhone() {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.POST_NOTIFICATIONS)
+        alarmVolume(5)
         shadowOf(app.getSystemService(AppOpsManager::class.java))
             .setMode(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), app.packageName, AppOpsManager.MODE_ALLOWED)
         for ((pkg, name) in listOf("com.google.android.youtube" to "YouTube", "com.android.chrome" to "Chrome")) {
