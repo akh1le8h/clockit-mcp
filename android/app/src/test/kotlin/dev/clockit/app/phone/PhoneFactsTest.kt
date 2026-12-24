@@ -23,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,11 +47,15 @@ class PhoneFactsTest {
         assertNull(UsageMapper.map(1, 5, null))
     }
 
-    @Test fun `without a lock screen the screen counts`() {
-        val events = listOf(UsageEvent(1, Type.SCREEN_ON), UsageEvent(9, Type.SCREEN_OFF))
-        assertEquals(listOf(Type.SCREEN_ON, Type.UNLOCK, Type.SCREEN_OFF, Type.LOCK), UsageMapper.withLocks(events).map { it.type })
-        val locks = events + UsageEvent(2, Type.UNLOCK)
-        assertEquals(locks, UsageMapper.withLocks(locks))
+    @Test fun `a screen that lights up isn't use, with or without a lock screen`() {
+        val m = 60_000L
+        val events = listOf(
+            UsageEvent(0, Type.SCREEN_ON), UsageEvent(100, Type.APP_FRONT, "a"), UsageEvent(5 * m, Type.SCREEN_OFF),
+            // A notification at night
+            UsageEvent(45 * m, Type.SCREEN_ON), UsageEvent(46 * m, Type.SCREEN_OFF),
+        )
+        assertEquals(events, UsageMapper.withLocks(events))
+        assertEquals(5 * m, dev.clockit.core.Days.activity(UsageMapper.withLocks(events), 60 * m).last().to)
     }
 
     @Test fun `on Android 8 the apps have to do`() {
@@ -139,15 +144,19 @@ class PhoneFactsTest {
 
     class FakeCalendar : ContentProvider() {
         override fun onCreate() = true
-        override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor {
+        override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor? {
             asked = uri
+            if (silent) return null
             return MatrixCursor(projection!!).apply { addRow(arrayOf<Any?>(7L, "Standup", at("2026-12-15T09:00"), at("2026-12-15T09:15"), 0, 1, 1, "Work")) }
         }
         override fun getType(uri: Uri): String? = null
         override fun insert(uri: Uri, values: ContentValues?): Uri = error("never writes")
         override fun delete(uri: Uri, where: String?, args: Array<String>?): Int = error("never writes")
         override fun update(uri: Uri, values: ContentValues?, where: String?, args: Array<String>?): Int = error("never writes")
-        companion object { var asked: Uri? = null }
+        companion object {
+            var asked: Uri? = null
+            var silent = false
+        }
     }
 
     @Test fun `the calendar is read for 14 days, and forgotten with the permission`() = runBlocking {
@@ -165,6 +174,12 @@ class PhoneFactsTest {
         assertEquals(listOf(at("2026-12-14T00:00"), at("2026-12-28T00:00")), FakeCalendar.asked!!.pathSegments.takeLast(2).map { it.toLong() })
         assertEquals(1, phone.store.events()!!.size)
         assertEquals("Standup", PhoneCalendar.stored(history.dao().events()[0])!!.title)
+
+        FakeCalendar.silent = true
+        assertThrows(java.io.IOException::class.java) { runBlocking { calendar.read() } }
+        FakeCalendar.silent = false
+        assertEquals("what was known stays", 1, phone.store.events()!!.size)
+        assertEquals(1, history.dao().events().size)
 
         shadowOf(context() as Application).denyPermissions(Manifest.permission.READ_CALENDAR)
         calendar.read()

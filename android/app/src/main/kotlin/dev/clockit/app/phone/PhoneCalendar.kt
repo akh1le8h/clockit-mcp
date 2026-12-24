@@ -13,6 +13,7 @@ import dev.clockit.app.data.HistoryDb
 import dev.clockit.app.data.Store
 import dev.clockit.core.CalendarEvent
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -23,7 +24,10 @@ class PhoneCalendar(private val context: Context, private val history: HistoryDb
 
     fun allowed() = context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
-    /** Reads and stores. Null without permission, and then what was stored is gone. */
+    /**
+     * Reads and stores. Null without permission, and then what was stored is gone. Throws when the calendar doesn't
+     * answer. Then what is stored stays: an empty calendar would silence the event alarms.
+     */
     suspend fun read(): Reading? {
         if (!allowed()) {
             store.putEvents(null)
@@ -37,10 +41,9 @@ class PhoneCalendar(private val context: Context, private val history: HistoryDb
         val to = today.plusDays(DAYS).atStartOfDay(zone).toInstant().toEpochMilli()
         val uri = Instances.CONTENT_URI.buildUpon().also { ContentUris.appendId(it, from); ContentUris.appendId(it, to) }.build()
         val events = context.contentResolver.query(uri, COLUMNS, "${Instances.VISIBLE} = 1", null, "${Instances.BEGIN} ASC")
-            ?.use { map(it, zone) }.orEmpty()
+            ?.use { map(it, zone) } ?: throw IOException("The calendar doesn't answer")
         store.putEvents(events)
-        history.dao().clearEvents()
-        history.dao().putEvents(events.map { EventRecord(it.id, it.start, JSON.encodeToString(CalendarEvent.serializer(), it)) })
+        history.dao().replaceEvents(events.map { EventRecord(it.id, it.start, JSON.encodeToString(CalendarEvent.serializer(), it)) })
         return Reading(now, today.toString(), today.plusDays(DAYS - 1).toString(), events)
     }
 

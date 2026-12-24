@@ -1,7 +1,6 @@
 package dev.clockit.app.phone
 
 import android.app.AppOpsManager
-import android.app.KeyguardManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -42,8 +41,7 @@ class PhoneUsage(private val context: Context) {
             UsageMapper.map(event.eventType, event.timeStamp, event.packageName)?.let(list::add)
         }
         list.sortBy { it.at }
-        val secure = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
-        return if (secure && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) list else UsageMapper.withLocks(list)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) list else UsageMapper.withLocks(list)
     }
 
     /** Unlock to lock, for the last two days. Null without access. */
@@ -91,20 +89,11 @@ object UsageMapper {
     }
 
     /**
-     * Phones without a lock screen note no unlocks: there, the screen going on and off counts. Android 8 notes neither:
-     * there, the first app after a pause counts as an unlock and the last one as a lock.
+     * Android 8 notes neither locks nor the screen: there, the first app after a pause counts as an unlock and the last
+     * one as a lock. With events about the screen, [Days] finds out by itself whether there is a lock screen.
      */
     fun withLocks(events: List<UsageEvent>): List<UsageEvent> {
-        if (events.any { it.type == UsageEvent.Type.UNLOCK }) return events
-        if (events.any { it.type == UsageEvent.Type.SCREEN_ON }) {
-            return events.filter { it.type != UsageEvent.Type.LOCK }.flatMap {
-                when (it.type) {
-                    UsageEvent.Type.SCREEN_ON -> listOf(it, UsageEvent(it.at, UsageEvent.Type.UNLOCK))
-                    UsageEvent.Type.SCREEN_OFF -> listOf(it, UsageEvent(it.at, UsageEvent.Type.LOCK))
-                    else -> listOf(it)
-                }
-            }
-        }
+        if (events.any { it.type == UsageEvent.Type.UNLOCK || it.type == UsageEvent.Type.SCREEN_ON }) return events
         val result = ArrayList<UsageEvent>()
         var inFront: String? = null
         var leftAt: Long? = null

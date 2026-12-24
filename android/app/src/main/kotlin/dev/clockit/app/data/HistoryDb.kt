@@ -10,6 +10,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import kotlinx.coroutines.flow.Flow
 
@@ -48,6 +49,10 @@ interface HistoryDao {
     @Query("SELECT * FROM calendar ORDER BY start") suspend fun events(): List<EventRecord>
     @Query("DELETE FROM calendar") suspend fun clearEvents()
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putEvents(events: List<EventRecord>)
+    @Transaction suspend fun replaceEvents(events: List<EventRecord>) {
+        clearEvents()
+        putEvents(events)
+    }
 }
 
 @Database(entities = [DayRecord::class, RoutineRecord::class, EventRecord::class], version = 1)

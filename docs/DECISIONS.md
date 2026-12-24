@@ -71,7 +71,7 @@ How `android/app` reads the places the contract leaves open.
 - **Locking the phone ends an `until: phone_locked` reminder even if the phone is in use again** when the reminder would come back. Quiet times pass over a repetition, they don't end it.
 - **A rule that counts phone use** is looked at again at the earliest moment it could be due. That replaces a service that watches the screen.
 - **Calendars hidden in the calendar app don't count.**
-- **On Android 8** there are no lock events, so the first app after a break counts as an unlock. On a phone without a lock screen, the screen going on and off counts.
+- **On Android 8** there are no lock events, so the first app after a break counts as an unlock.
 - **Unpairing asks whether to keep the rules.** Pairing with another server replaces them.
 - **Redirects aren't followed**, so the device key goes to the owner's server and nowhere else.
 
