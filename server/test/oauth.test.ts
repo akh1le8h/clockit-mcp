@@ -110,6 +110,23 @@ describe("approval", () => {
     expect(page.headers.getSetCookie()[0]).toMatch(/^__Host-clockit-form=[\w-]{43}; Path=\/; Max-Age=1800; Secure; HttpOnly; SameSite=Lax$/);
   });
 
+  it("doesn't show names that can't be seen, nor hidden characters in them", async () => {
+    const nameOf = async (client_name: string) => ((await (await register({ client_name })).json()) as { client_name: string }).client_name;
+    for (const name of ["\u200d", "\u3164", "\u00ad\ufe0f", "\u2800"]) expect(await nameOf(name)).toBe("An app without a name");
+    expect(await nameOf("Cla\u00adude\u061c\u{e0041}\u{e0100}")).toBe("Claude");
+    expect(await nameOf("Family 👨‍👩‍👧 ❤️")).toBe("Family 👨‍👩‍👧 ❤️");
+  });
+
+  it.each([["https://10.0.2.2/cb", false], ["http://127.0.0.1:9000/cb", true]])("says of %s that it is on this device: %s", async (redirect_uri, local) => {
+    const client = await newClient({ redirect_uris: [redirect_uri] });
+    const html = await (await get(`/oauth/authorize?${new URLSearchParams(await ask(client, { redirect_uri }))}`)).text();
+    expect(html.includes("(an app on this device)")).toBe(local);
+  });
+
+  it("wraps a long address, so that its end can't hide beside the screen", async () => {
+    expect(await (await get("/style.css")).text()).toMatch(/^p \{[^}]*overflow-wrap: anywhere/m);
+  });
+
   it("sends the code, the state and the issuer back", async () => {
     const client = await newClient();
     const response = await approve(await ask(client, { state: "a&b=c d" }));

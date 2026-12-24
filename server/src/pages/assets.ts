@@ -18,7 +18,7 @@ footer a { color: var(--soft); }
 h1 { font-size: 28px; line-height: 1.2; letter-spacing: -.02em; margin: 16px 0; }
 h2 { font-size: 18px; line-height: 1.3; margin: 0 0 4px; }
 h3 { font-size: 16px; margin: 16px 0 4px; }
-p { margin: 0 0 12px; }
+p { margin: 0 0 12px; overflow-wrap: anywhere; }
 ul { margin: 0 0 12px; padding-left: 20px; }
 a { color: var(--button); }
 .soft { color: var(--soft); }

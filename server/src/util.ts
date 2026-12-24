@@ -63,11 +63,12 @@ export function same(a: string, b: string): boolean {
  */
 export function oneLine(text: string, max: number): string {
   const clean = text
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ")
-    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "")
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}\u2800]+/gu, " ")
+    .replace(/(?![\u200c\u200d\ufe0e\ufe0f])[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]/gu, "")
     .replace(/\s+/g, " ")
     .trim();
-  return cut(clean, max);
+  // Joiners and emoji selectors are kept, but they are nothing by themselves.
+  return /[^\s\u200c\u200d\ufe0e\ufe0f]/.test(clean) ? cut(clean, max) : "";
 }
 
 export function cut(text: string, max: number): string {

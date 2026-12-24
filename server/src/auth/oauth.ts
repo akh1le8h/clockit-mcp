@@ -1,7 +1,7 @@
 import type { Hub } from "../hub.ts";
 import { authorizePage, messagePage } from "../pages/authorize.ts";
 import { redirect } from "../pages/layout.ts";
-import { clock, isLocalHost, json, MINUTE, newId, newSecret, oneLine, Problem, readForm, readJson, same, sha256 } from "../util.ts";
+import { clock, json, MINUTE, newId, newSecret, oneLine, Problem, readForm, readJson, same, sha256 } from "../util.ts";
 import { addressOf, limitPerHour } from "./lockout.ts";
 import { checkForm, checkOrigin, checkPassword, cookie, FORM_COOKIE, formToken, setCookie, signInIsOn } from "./owner.ts";
 import { type Client, drawPair, findToken, GRACE, makeRoomForClient, newCode, type Pair, REFRESH_TIME, revokeFamily, storePair, type Token, UNFINISHED_TIME } from "./tokens.ts";
@@ -63,8 +63,10 @@ export function isRedirect(text: unknown): text is string {
   if (url.username || url.password || text.slice(0, text.indexOf("/", 8) >>> 0).includes("@")) return false;
   const plainHost = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(url.hostname);
   if (url.protocol === "https:") return plainHost;
-  return url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  return url.protocol === "http:" && isLoopback(url.hostname);
 }
+
+const isLoopback = (hostname: string) => ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 
 export async function register(hub: Hub, request: Request): Promise<Response> {
   const address = addressOf(request);
@@ -187,7 +189,7 @@ export async function authorize(hub: Hub, request: Request, origin: string): Pro
     return authorizePage({
       name: ask.client.name,
       host: new URL(ask.redirect).host,
-      local: isLocalHost(new URL(ask.redirect).hostname),
+      local: isLoopback(new URL(ask.redirect).hostname),
       fields: [...fields, ["form", await formToken(hub, bound, purpose)]],
       cookie: setCookie(FORM_COOKIE, bound, (30 * MINUTE) / 1000, "Lax"),
       error,
