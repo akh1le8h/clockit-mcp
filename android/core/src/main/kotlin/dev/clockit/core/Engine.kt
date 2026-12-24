@@ -152,6 +152,20 @@ object Engine {
             .mapTo(LinkedHashSet()) { it.id }
     }
 
+    /**
+     * When the rule fires on [date], as far as is known now, whether that is past or to come. Null when it doesn't, and
+     * for intervals and windows. The time a system alarm was set for may be older than this.
+     */
+    fun time(rule: Rule, date: LocalDate, world: World): Long? {
+        if (rule.status == RuleStatus.WAITING || !supported(rule)) return null
+        return when (val whenPart = rule.`when`) {
+            is When.Time -> instantOf(date, clockOf(whenPart.at)!!, world.zone)
+            is When.Sleep -> sleepFire(whenPart, date, world)
+            is When.Event -> firstEvents(world.events.orEmpty(), world.zone)[date]?.let { eventFire(whenPart, date, it, world.zone) }
+            else -> null
+        }
+    }
+
     /** The mute rule in force at [world].now, if any. */
     fun mutedBy(world: World): Rule? = world.rules.firstOrNull { rule ->
         val whenPart = rule.`when`

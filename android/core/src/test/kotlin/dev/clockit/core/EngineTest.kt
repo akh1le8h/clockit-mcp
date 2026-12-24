@@ -104,6 +104,20 @@ class EngineTest {
         assertEquals(Decision.Later(after, day("2026-12-14")), Engine.decide(rule, day("2026-12-14"), World(before, BERLIN, listOf(rule), null), true))
     }
 
+    @Test fun theTimeOnADateWhetherPastOrToCome() {
+        fun time(rule: Rule, world: World, zone: ZoneId = KOLKATA) = local(Engine.time(rule, day("2026-12-14"), world), zone)
+        val clock = rule(When.Time("06:30"))
+        assertEquals("2026-12-14T06:30", time(clock, world("2026-12-14T12:00", clock)))
+        assertEquals("2026-12-14T06:30", time(clock, world("2026-12-14T12:00", clock, zone = BERLIN), BERLIN))
+        assertEquals("2026-12-14T07:12", time(rule(sleep), world("2026-12-14T08:00", phone = evening)))
+        val event = rule(When.Event(60))
+        assertEquals("2026-12-14T08:00", time(event, world("2026-12-14T08:30", events = listOf(event("2026-12-14T09:00")))))
+        assertNull(time(event, world("2026-12-14T08:30", events = emptyList())))
+        assertNull(time(event, world("2026-12-14T08:30")))
+        assertNull(time(rule(When.Interval(60), notify), world("2026-12-14T08:30")))
+        assertNull(time(clock.copy(status = RuleStatus.WAITING), world("2026-12-14T08:30")))
+    }
+
     @Test fun notes() {
         val world = world("2026-12-14T05:00")
         assertEquals("null null waiting", next(rule(null, null).copy(status = RuleStatus.WAITING), world))
