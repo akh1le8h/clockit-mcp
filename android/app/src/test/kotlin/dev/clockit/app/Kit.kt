@@ -41,9 +41,9 @@ fun at(text: String): Long = LocalDateTime.parse(text).atZone(ZONE).toInstant().
 fun context(): Context = RuntimeEnvironment.getApplication()
 fun minutes(n: Int) = n * 60_000L
 
-class FakeDevice(var now: Long) : Device {
-    var locked = true
-    var open = true
+class FakeDevice(@Volatile var now: Long) : Device {
+    @Volatile var locked = true
+    @Volatile var open = true
     override fun now() = now
     override fun zone() = ZONE
     override fun locked() = locked
@@ -109,11 +109,16 @@ class Phone(start: String = "2026-12-14T06:00", private var brain: Brain = CoreB
 
     suspend fun restart(brain: Brain = this.brain) {
         this.brain = brain
+        newProcess()
+        scheduler.startOver()
+    }
+
+    /** A process that hasn't done anything yet. */
+    fun newProcess() {
         alarms = FakeAlarms()
         ringer = FakeRinger()
         notices = FakeNotices()
         scheduler = scheduler()
-        scheduler.startOver()
     }
 
     /** Lets time pass, and every system alarm that is due go off in order, as Android would. */

@@ -18,6 +18,9 @@ import dev.clockit.core.Until
 import dev.clockit.core.When
 import dev.clockit.core.World
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -242,6 +245,35 @@ class SchedulerTest {
         assertEquals(listOf("Up"), phone.notices.missed)
         assertEquals(listOf("missed a"), phone.reports())
         assertEquals(at("2026-12-15T07:00"), phone.alarms.rule("a")!!.at)
+    }
+
+    /** Android starts the process to deliver the alarm. The application sets all alarms while the receiver deals with this one. */
+    @Test fun `a process started by the alarm itself rings exactly once`() = runBlocking {
+        repeat(20) { round ->
+            val phone = Phone()
+            phone.store.setPaired()
+            phone.rules(alarm("a"))
+            val payload = phone.alarms.rule("a")!!.payload!!
+            phone.newProcess()
+            phone.device.now = at("2026-12-14T07:00")
+            val works = listOf<suspend () -> Unit>({ phone.scheduler.startOver() }, { phone.scheduler.goOff(payload) })
+            when (round % 4) {
+                0 -> works.forEach { it() }
+                1 -> works.reversed().forEach { it() }
+                2 -> works.map { async(Dispatchers.Default) { it() } }.awaitAll()
+                else -> works.reversed().map { async(Dispatchers.Default) { it() } }.awaitAll()
+            }
+            assertEquals("round $round", listOf("a"), phone.ringer.ringing.map { it.ruleId })
+            // Setting the alarms may have made Android deliver this one again.
+            phone.scheduler.goOff(payload)
+            assertEquals("round $round", 1, phone.ringer.started)
+            phone.scheduler.dismiss()
+            phone.scheduler.goOff(payload)
+            assertTrue("round $round", phone.ringer.ringing.isEmpty())
+            assertEquals("round $round", listOf("rang a", "dismissed a"), phone.reports())
+            assertEquals("round $round", at("2026-12-15T07:00"), phone.alarms.rule("a")!!.at)
+            phone.db.close()
+        }
     }
 
     // Snoozing and ringing

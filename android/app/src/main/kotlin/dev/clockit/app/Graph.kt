@@ -40,9 +40,8 @@ import kotlinx.coroutines.launch
  * Puts the parts together. What ringing needs is made at once and works before the first unlock. Everything lazy below
  * needs the storage that opens with the first unlock, so nothing on the way to a ringing alarm may touch it.
  */
-class Graph(private val context: Context) {
+class Graph(private val context: Context, val device: Device) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e("Something failed in the background", e) })
-    val device: Device = RealDevice(context)
     val notifications = Notifications(context)
     val notices get() = notifications
     val store = Store(RingDb.open(context), device::now)
