@@ -31,3 +31,24 @@ Choices made while building, so nobody has to guess why. Newest at the bottom of
 ## Building
 
 - The app is compiled and tested in GitHub Actions. The debug APK is signed with a key made for that build, because a signing key doesn't belong in a public repository. An APK from a later run therefore can't be installed over an earlier one unless the repository has a signing key in its secrets (see the README).
+
+## Core
+
+How `android/core` reads the places the contract leaves open.
+
+- **A sleep rule without usage access** rings at `not_after`. It has a `next_at` and the note `no_usage_access`. The laptop alone would make it too early.
+- **A sleep time that has already passed** while `not_after` is still ahead rings at once, not the next day.
+- **An event moved forward so far that its alarm time has passed** rings at once, if the event is still ahead and the rule wasn't changed after that alarm time.
+- **A sleep rule beats an event rule only if it can still ring that day.** One whose `not_after` is past, or that would stay silent as `already_up`, doesn't.
+- **Without calendar permission at the moment an event alarm goes off**, it rings on what was known before.
+- **`done`** joins the reasons for staying silent: the date was already dealt with. `needs_use` is one for device intervals, and isn't reported.
+- **Intervals by the clock** first fire one interval after `from`, and at `to` if it fits exactly. Without times, 00:00 counts only if the interval divides the day. Minutes are real minutes when the clocks change.
+- **An interval longer than the time between `from` and `to`** never fires. It is reported as `unsupported`.
+- **A laptop is in use** if its last activity is at most 6 minutes old, because the server passes it on every 5.
+- **A one-time window in force** has no next start and isn't finished: `next_at` and `note` are both null, with its `date`.
+- **A `type` or value the phone can't make sense of** is kept as it came and never fires. A rule without an id is left out, and the others count.
+- **A lost lock event**: the phone counts as locked from when the screen went off, if no app came to the front after that.
+- **Use in day facts** (sessions, the first 30 minutes) is time with a counted app in front, so an alarm dismissed on ClockIt's own screen isn't use. A day is final at 04:00.
+- **Screen time periods end with the current day, week or month.** 3M is 13 whole weeks, 1Y the last 12 months. Bars for a week or a month show a daily average, so one that has just begun isn't small. A week takes its month label from its Wednesday, as in the design.
+- **Comparisons need days to compare with**: 3 for a day or a week, 7 for a month, 14 for 3M, 28 for 6M and 1Y.
+- **Statistics**: Focus is productive time, Active is blocks of kind `body` that weren't missed. A streak is the latest run that reaches into the last seven days shown, as in the design, so a free weekend doesn't hide it.
