@@ -18,7 +18,7 @@ import java.time.LocalDate
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
-class ScreenshotTest(private val shot: Shot) {
+internal class ScreenshotTest(private val shot: Shot) {
     @get:Rule val compose = createEmptyComposeRule()
 
     class Shot(val name: String, val draw: Harness.() -> Unit) {

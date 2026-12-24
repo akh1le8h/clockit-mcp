@@ -43,7 +43,7 @@ class BehaviourTest {
     private fun shown(text: String) = compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     private fun assertShown(text: String) = assertTrue("\"$text\" isn't shown", shown(text))
     private fun assertGone(text: String) = assertFalse("\"$text\" is still shown", shown(text))
-    private fun FakeClockIt.rule(id: String) = rules.value.first { it.rule.id == id }.rule
+    private fun FakeClockIt.held(id: String) = rules.value.first { it.rule.id == id }.rule
 
     @Test fun `a prompt becomes a waiting rule with the chosen days`() {
         val fake = FakeClockIt().open()
@@ -91,7 +91,7 @@ class BehaviourTest {
             tapLabel("Tuesday")
             tap("Done")
         }
-        assertEquals(Repeat.Days(listOf(Weekday.TUE, Weekday.SUN)), fake.rule("gym").repeat)
+        assertEquals(Repeat.Days(listOf(Weekday.TUE, Weekday.SUN)), fake.held("gym").repeat)
         assertShown("Tue, Sun")
     }
 
@@ -108,7 +108,7 @@ class BehaviourTest {
             tapLabel("Fri 1 Jan")
             tap("Done")
         }
-        assertEquals(Repeat.Once("2027-01-01"), fake.rule("gym").repeat)
+        assertEquals(Repeat.Once("2027-01-01"), fake.held("gym").repeat)
     }
 
     @Test fun `every month on the last day`() {
@@ -120,7 +120,7 @@ class BehaviourTest {
             tap("Last day")
             tap("Done")
         }
-        assertEquals(Repeat.Monthly(null), fake.rule("gym").repeat)
+        assertEquals(Repeat.Monthly(null), fake.held("gym").repeat)
     }
 
     @Test fun `closing the days sheet changes nothing`() {
@@ -132,7 +132,7 @@ class BehaviourTest {
             back()
         }
         assertGone("Chosen days")
-        assertEquals(Repeat.Weekdays, fake.rule("gym").repeat)
+        assertEquals(Repeat.Weekdays, fake.held("gym").repeat)
         assertTrue(fake.calls.none { it.startsWith("repeat") })
     }
 
@@ -143,9 +143,9 @@ class BehaviourTest {
         harness.tap("Skip next")
         harness.text("Skip next").assertIsOn()
         assertShown("Skipping Mon 14 Dec")
-        assertEquals("2026-12-14", fake.rule("sleep").skipDate)
+        assertEquals("2026-12-14", fake.held("sleep").skipDate)
         harness.tap("Skip next")
-        assertNull(fake.rule("sleep").skipDate)
+        assertNull(fake.held("sleep").skipDate)
     }
 
     @Test fun `deleting asks first and leads back to Home`() {
@@ -180,7 +180,7 @@ class BehaviourTest {
         switch.performClick()
         compose.waitForIdle()
         switch.assertIsOn()
-        assertTrue(fake.rule("gym").enabled)
+        assertTrue(fake.held("gym").enabled)
     }
 
     @Test fun `a waiting rule shows its prompt, days and delete only`() {
