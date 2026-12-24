@@ -1,6 +1,6 @@
 import { evictDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { addressOf } from "../src/auth/lockout.ts";
 import {
   addLaptop, agent, connect, cookieOf, DAY, freshServer, get, hello, hidden, HOUR, inHub, mcp, MINUTE, NOW, ORIGIN, pairingOf, pairPhone, PASSWORD, post, postForm, press, session, signIn, slowPost, sync, travel, until,
@@ -101,8 +101,40 @@ describe("sign-in", () => {
     await inHub((hub) => {
       for (let turn = 0; turn < 2100; turn++) hub.db.run("INSERT INTO tries VALUES (?, 1, 0, 0, ?)", `password:${turn}`, turn);
     });
+    const luck = vi.spyOn(Math, "random").mockReturnValue(0);
     await signIn("wrong");
+    luck.mockRestore();
     await inHub((hub) => expect(hub.db.count("tries")).toBeLessThan(2000));
+  });
+
+  it("doesn't let strangers use up the rows that may be read in a day", async () => {
+    const { client } = await agent();
+    await inHub((hub) => {
+      for (let turn = 0; turn < 2100; turn++) hub.db.run("INSERT INTO tries VALUES (?, 1, 0, 0, ?)", `pair:${turn}`, NOW);
+      for (let turn = 0; turn < 1000; turn++) hub.db.run("INSERT INTO tokens VALUES (?, 'refresh', 'g_x', ?, 'r', 0, 9e15, 1, NULL, NULL, NULL)", `t${turn}`, client);
+      for (let turn = 0; turn < 49; turn++) hub.db.run("INSERT INTO clients VALUES (?, 'x', '[]', ?, NULL, NULL)", `c_${turn}`, NOW);
+    });
+    const luck = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const read = await inHub(async (hub, state) => {
+      let count = 0;
+      const rows = vi.spyOn(hub.db, "rows").mockImplementation((query, ...values) => {
+        const cursor = state.storage.sql.exec(query, ...values);
+        const found = cursor.toArray();
+        count += cursor.rowsRead;
+        return found as never[];
+      });
+      const run = vi.spyOn(hub.db, "run").mockImplementation((query, ...values) => void hub.db.rows(query, ...values));
+      for (let turn = 0; turn < 10; turn++) {
+        const headers = { "cf-connecting-ip": `198.51.100.${turn}` };
+        await hub.fetch(new Request(`${ORIGIN}/api/pair`, { method: "POST", body: '{"code":"1"}', headers }));
+        await hub.fetch(new Request(`${ORIGIN}/oauth/register`, { method: "POST", body: '{"redirect_uris":["https://agent.example/"]}', headers }));
+      }
+      rows.mockRestore();
+      run.mockRestore();
+      return count;
+    });
+    luck.mockRestore();
+    expect(read / 20).toBeLessThan(250);
   });
 });
 

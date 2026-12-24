@@ -102,7 +102,7 @@ export function storePair(hub: Hub, from: Token, pair: Pair): void {
 export function makeRoomForClient(hub: Hub, max: number): boolean {
   if (hub.db.count("clients") < max) return true;
   const spare = hub.db.row<{ id: string }>(
-    "SELECT id FROM clients WHERE id NOT IN (SELECT client_id FROM tokens) ORDER BY finished_at IS NOT NULL, COALESCE(last_used, created_at) LIMIT 1",
+    "SELECT id FROM clients WHERE NOT EXISTS (SELECT 1 FROM tokens WHERE client_id = clients.id) ORDER BY finished_at IS NOT NULL, COALESCE(last_used, created_at) LIMIT 1",
   );
   if (!spare) return false;
   hub.db.run("DELETE FROM clients WHERE id = ?", spare.id);

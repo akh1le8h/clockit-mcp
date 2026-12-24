@@ -98,10 +98,14 @@ export function limitPerHour(db: Db, now: number, space: string, address: string
   );
 }
 
-/** Someone with many addresses must not fill the disk. Rows that hold a lock go last. */
+/**
+ * Someone with many addresses must not fill the disk. Rows that hold a lock go last. Counting reads every row, and
+ * what the free plan allows to be read in a day would be gone after 2500 strangers, so only one in 50 has it done.
+ */
 function makeRoom(db: Db, now: number): void {
+  if (Math.random() >= 1 / 50) return;
   if (db.count("tries") < MAX_ROWS) return;
-  db.run("DELETE FROM tries WHERE key IN (SELECT key FROM tries ORDER BY locked_until > ?, at LIMIT 200)", now);
+  db.run("DELETE FROM tries WHERE key IN (SELECT key FROM tries ORDER BY locked_until > ?, at LIMIT 400)", now);
 }
 
 export function forgetOldTries(db: Db, now: number): void {

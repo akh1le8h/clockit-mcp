@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS tokens (
   created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER, parent TEXT, redirect TEXT, challenge TEXT
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS tokens_family ON tokens (family);
+CREATE INDEX IF NOT EXISTS tokens_client ON tokens (client_id);
 CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS tries (
   key TEXT PRIMARY KEY, count INTEGER NOT NULL, level INTEGER NOT NULL, locked_until INTEGER NOT NULL, at INTEGER NOT NULL
