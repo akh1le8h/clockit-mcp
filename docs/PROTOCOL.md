@@ -246,5 +246,5 @@ Calendar titles, app names and the like come from other people. Tool description
 - OAuth 2.1: authorization code with PKCE S256 only, exact match of redirect addresses, `resource` checked, `iss` in the answer, refresh tokens replaced on each use. Reuse of an old refresh token or a code revokes everything that came from it, except that the token just replaced is honoured for 30 seconds in case the answer got lost.
 - Redirect addresses must be `https://`, or `http://` on a loopback address. The approval page names the app and the host it returns to, and always asks for the password.
 - Clients that never finish signing in are deleted after 24 hours. At most 50 clients, 10 registrations an hour from one address.
-- Every page: strict CSP without inline scripts, `frame-ancestors 'none'`, `no-store`, `no-referrer`. Every form post is checked against `Origin`, and has a token tied to the session.
+- Every page: strict CSP without inline scripts, `frame-ancestors 'none'`, `no-store`, `Referrer-Policy: same-origin` (with `no-referrer`, browsers send `Origin: null` with forms). Every form post is checked against `Origin`, and has a token tied to the session.
 - Nothing secret is logged.
