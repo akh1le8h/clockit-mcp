@@ -111,6 +111,10 @@
     <string name="rejected_title">This phone isn\'t paired any more</string>
     <string name="rejected_text">Your server no longer knows this phone. Your alarms keep working, but changes from your agent don\'t arrive.</string>
     <string name="pair_again">Pair again</string>
+    <string name="alarm_volume_off">Alarm volume is off</string>
+    <string name="alarm_volume_off_text">Alarms only vibrate</string>
+    <string name="do_not_disturb">Do Not Disturb blocks alarms</string>
+    <string name="do_not_disturb_text">They only vibrate, if at all</string>
     <string name="alarms_may_not_ring">Alarms may not ring</string>
     <string name="alarms_and_rules">Alarms and rules</string>
     <string name="no_rules">No alarms yet</string>

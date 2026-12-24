@@ -41,6 +41,8 @@ class Sync(
         internal var todaySentAt = 0L
         /** The reading of the calendar this connection has carried. */
         internal var calendar: Long? = null
+        /** What our last hello said about permissions. */
+        internal var permissions: Map<String, Boolean>? = null
         /** There is more waiting than fitted into one round. It follows when this round is acknowledged. */
         var more = false
             internal set
@@ -49,11 +51,17 @@ class Sync(
             internal set
     }
 
-    suspend fun hello(): String = Wire.encode(ToServer.Hello(appVersion, store.revFor(build), device.zone().id, permissions()))
+    suspend fun hello(session: Session = Session()): String {
+        val allowed = permissions()
+        session.permissions = allowed
+        return Wire.encode(ToServer.Hello(appVersion, store.revFor(build), device.zone().id, allowed))
+    }
 
     /** What waits and hasn't been sent on this connection yet, as much as goes into one round. */
     suspend fun waiting(session: Session): List<String> = buildList {
         session.more = false
+        // Another hello on the same connection, before anything that depends on it.
+        if (session.permissions != null && session.permissions != permissions()) add(hello(session))
         var room = ROUND
         for (outgoing in store.dao.outbox()) {
             if (outgoing.opId in session.sent) continue

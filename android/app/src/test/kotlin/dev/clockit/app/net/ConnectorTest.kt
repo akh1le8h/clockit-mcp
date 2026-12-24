@@ -51,8 +51,9 @@ class ConnectorTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var tooOld = 0
     private var reading: PhoneCalendar.Reading? = null
+    private var allowed = mapOf("usage" to true)
     private val days = DayKeeper(history, phone.store, phone.device, { _, _ -> null }, { emptySet() }, { it })
-    private val sync = Sync(phone.store, history, prefs, phone.scheduler, days, { reading }, { mapOf("usage" to true) }, phone.device, "0.1.0", 5)
+    private val sync = Sync(phone.store, history, prefs, phone.scheduler, days, { reading }, { allowed }, phone.device, "0.1.0", 5)
     private val connector = Connector(Http.client(), prefs, sync, phone.scheduler.changes, scope, onTooOld = { tooOld++ }, pongWithin = 300)
 
     @Before fun start() = runBlocking {
@@ -126,6 +127,20 @@ class ConnectorTest {
         assertEquals(1, line.types().count { it == "op" })
         assertFalse(phone.store.rules()[0].enabled)
         eventually("armed says off") { line.last("armed").getValue("rules").jsonArray[0].jsonObject.text("note") == "off" }
+    }
+
+    @Test fun `a permission that changes is told on the same connection`() = runBlocking {
+        val line = expect(Line())
+        connector.start()
+        eventually("connected") { connector.connected.value }
+        allowed = mapOf("usage" to true, "alarm_sound" to false)
+        phone.scheduler.rearm()
+        eventually("told") { line.types().count { it == "hello" } == 2 }
+        assertEquals("false", line.last("hello").getValue("permissions").jsonObject.text("alarm_sound"))
+        phone.scheduler.rearm()
+        kotlinx.coroutines.delay(300)
+        assertEquals("only once", 2, line.types().count { it == "hello" })
+        assertEquals(1, server.requestCount)
     }
 
     @Test fun `what wasn't acknowledged is sent again on the next connection`() = runBlocking {

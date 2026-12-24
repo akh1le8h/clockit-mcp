@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import dev.clockit.core.How
 import dev.clockit.core.Repeat
 import dev.clockit.core.RuleStatus
 import dev.clockit.core.Weekday
@@ -345,6 +346,17 @@ class BehaviourTest {
         assertShown("Alarms may not ring")
         harness.tap("Allow notifications")
         assertEquals("ask NOTIFICATIONS", fake.calls.last())
+    }
+
+    @Test fun `an alarm volume of 0 shows on Home, if there are alarms`() {
+        val fake = FakeClockIt()
+        fake.permissions.value += Permission.ALARM_VOLUME to false
+        fake.open()
+        assertShown("Alarms only vibrate")
+        harness.tap("Alarm volume is off")
+        assertEquals("ask ALARM_VOLUME", fake.calls.last())
+        harness.compose.runOnIdle { fake.rules.value = fake.rules.value.filter { it.rule.how !is How.Alarm } }
+        assertGone("Alarm volume is off")
     }
 
     @Test fun `settings`() {

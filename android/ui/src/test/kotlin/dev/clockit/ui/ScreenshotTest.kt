@@ -155,6 +155,12 @@ internal class ScreenshotTest(private val shot: Shot) {
                     height = 1300,
                 )
             },
+            Shot("state-home-silent") {
+                app(FakeClockIt().apply { permissions.value += mapOf(Permission.ALARM_VOLUME to false) }, height = 1100)
+            },
+            Shot("state-home-disturb") {
+                app(FakeClockIt().apply { permissions.value += mapOf(Permission.DO_NOT_DISTURB to false, Permission.FULL_SCREEN to false) }, height = 1100)
+            },
             Shot("state-home-large") { app(FakeClockIt(), height = 1500, fontScale = 2f) },
             Shot("state-home-small") {
                 app(

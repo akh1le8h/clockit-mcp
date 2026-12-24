@@ -44,6 +44,8 @@ import java.time.LocalTime
 interface Sources {
     /** Unlock to lock, for the last two days up to [now]. Null without usage access. */
     suspend fun phoneUse(now: Long): List<Interval>?
+    /** Whether the phone was locked at some time after [since], even if it's unlocked again. Null when that isn't known. */
+    suspend fun lockedSince(since: Long, now: Long): Boolean?
     /** Asks the server for the laptop's activity. May fail or take long, the scheduler stops waiting after 5 seconds. */
     suspend fun refreshLaptop()
     suspend fun refreshCalendar()
@@ -374,11 +376,14 @@ class Scheduler(
     private suspend fun nags(rules: Map<String, Rule>, wanted: MutableMap<Slot, Pair<Long, Payload?>>) {
         for (nag in dao.nags()) {
             val rule = rules[nag.ruleId]
-            val over = rule == null || rule.how !is How.Notify || (!rule.enabled && rule.repeat !is Repeat.Once)
+            val over = rule == null || rule.how !is How.Notify || switchedOff(rule)
             if (over) endNag(nag.ruleId)
             else if (nag.nextAt != null) wanted[Slot.Nag(nag.ruleId)] = nag.nextAt to Payload.of(nag)
         }
     }
+
+    /** A one-time rule turns itself off once it has gone off. That is no reason to end its snooze or its repetitions. */
+    private fun switchedOff(rule: Rule) = !rule.enabled && rule.repeat !is Repeat.Once
 
     private suspend fun endNag(ruleId: String) {
         dao.deleteNag(ruleId)
@@ -395,7 +400,8 @@ class Scheduler(
             val now = device.now()
             if (nag.nextAt == null || nag.nextAt > now + 1_000) return@withLock
             val world = world(now)
-            when (Nagging.step(nag, now, device.locked(), world.phone, brain.mutedBy(world) != null)) {
+            val locked = device.locked() || attempt("Whether it was locked") { sources.lockedSince(nag.shownAt, now) } == true
+            when (Nagging.step(nag, locked, brain.mutedBy(world) != null)) {
                 Nagging.Step.END -> endNag(nag.ruleId)
                 Nagging.Step.PASS -> dao.putNag(Nagging.after(nag, now))
                 Nagging.Step.SHOW -> {
@@ -426,7 +432,8 @@ class Scheduler(
         over.forEach { unanswered(it) }
         if (on.isNotEmpty()) ringer.ring(all.filter { !it.snoozed && it !in over })
 
-        val (gone, snoozed) = all.filter { it.snoozed }.partition { it.ruleId !in rules }
+        // Deleting a rule or switching it off ends its snooze.
+        val (gone, snoozed) = all.filter { it.snoozed }.partition { ring -> rules[ring.ruleId]?.let(::switchedOff) ?: true }
         gone.forEach { dao.deleteRing(it.ruleId, it.date) }
         snoozed.minByOrNull { it.at }?.let { wanted[Slot.Snooze] = it.at to Payload.of(it) }
         notices.snoozed(snoozed)

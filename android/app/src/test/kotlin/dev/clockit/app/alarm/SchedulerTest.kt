@@ -407,6 +407,34 @@ class SchedulerTest {
         assertTrue(phone.ringer.ringing.isEmpty())
     }
 
+    @Test fun `switching a rule off ends its snooze, and so does deleting it`() = runBlocking {
+        for (after in listOf(listOf(alarm("a", enabled = false, version = 2)), emptyList())) {
+            val phone = Phone()
+            phone.rules(alarm("a"))
+            phone.until("2026-12-14T07:00")
+            phone.scheduler.snooze()
+            phone.rules(*after.toTypedArray(), rev = 2)
+            assertNull(phone.alarms.set[Slot.Snooze])
+            assertTrue(phone.notices.snoozed.isEmpty())
+            phone.until("2026-12-14T08:00")
+            assertTrue(phone.ringer.ringing.isEmpty())
+            phone.db.close()
+        }
+    }
+
+    @Test fun `switching a rule off ends its repetitions, unless it's a one-time rule`() = runBlocking {
+        for (repeat in listOf(Repeat.Daily, Repeat.Once("2026-12-14"))) {
+            val phone = Phone()
+            val rule = notify("n", how = How.Notify(null, 5, Until.DISMISSED)).copy(repeat = repeat)
+            phone.rules(rule)
+            phone.until("2026-12-14T07:00")
+            phone.rules(rule.copy(enabled = false, version = 2), rev = 2)
+            phone.until("2026-12-14T07:05")
+            assertEquals(if (repeat == Repeat.Daily) 1 else 2, phone.notices.shown.size)
+            phone.db.close()
+        }
+    }
+
     @Test fun `a one-time alarm that turned itself off can still be snoozed`() = runBlocking {
         val phone = Phone()
         val once = Repeat.Once("2026-12-14")

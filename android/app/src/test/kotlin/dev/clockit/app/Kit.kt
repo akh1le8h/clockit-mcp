@@ -89,6 +89,7 @@ class FakeSources : Sources {
     var calendarAsked = 0
     var onLaptop: suspend () -> Unit = {}
     override suspend fun phoneUse(now: Long) = phone?.filter { it.from <= now }?.map { Interval(it.from, minOf(it.to, now)) }
+    override suspend fun lockedSince(since: Long, now: Long) = phone?.any { it.to > since && it.to < now }
     override suspend fun refreshLaptop() { laptopAsked++; onLaptop() }
     override suspend fun refreshCalendar() { calendarAsked++ }
 }

@@ -157,10 +157,14 @@ class TogetherTest {
             assertEquals("true", status.text("phone", "connected"))
             assertEquals(zone.id, status.text("time_zone"))
             assertEquals(today.toString(), status.text("now")!!.take(10))
-            val here = phone.permissions.value
-            for (permission in Permission.entries - Permission.CAMERA) {
-                assertEquals(permission.name, here[permission].toString(), status.text("phone", "permissions", permission.name.lowercase()))
-            }
+            for ((name, on) in graph.permissions.forServer()) assertEquals(name, on.toString(), status.text("phone", "permissions", name))
+            assertEquals("true", status.text("phone", "permissions", "alarm_sound"))
+            app.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_ALARM, 0, 0)
+            phone.refresh()
+            eventually("the agent hears that alarms make no sound") { "only vibrate" in agent.ask("get_status").text }
+            app.getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_ALARM, 5, 0)
+            phone.refresh()
+            eventually("and that they do again") { "only vibrate" !in agent.ask("get_status").text }
             eventually("the phone knows about the agent") { phone.connection.value.agentConnected }
         }
 

@@ -44,8 +44,10 @@ class PhoneUsage(private val context: Context) {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) list else UsageMapper.withLocks(list)
     }
 
-    /** Unlock to lock, for the last two days. Null without access. */
-    fun activity(now: Long): List<Interval>? = events(now - 48 * 3_600_000L, now)?.let { Days.activity(it, now) }
+    /** When the phone was in use, for the last two days. Null without access. */
+    fun activity(now: Long): List<Interval>? = events(now - TWO_DAYS, now)?.let { Days.activity(it, now) }
+
+    fun lockedSince(since: Long, now: Long): Boolean? = events(now - TWO_DAYS, now)?.let { Days.lockedSince(since, it, now) }
 
     /** Packages whose use doesn't count as use of an app. */
     fun ignored(): Set<String> {
@@ -66,7 +68,10 @@ class PhoneUsage(private val context: Context) {
         }
     }
 
-    private companion object { const val SETTINGS = "com.android.settings" }
+    private companion object {
+        const val SETTINGS = "com.android.settings"
+        const val TWO_DAYS = 48 * 3_600_000L
+    }
 }
 
 /** Android's event numbers as [UsageEvent]s. Some have no public name on older versions, hence the plain numbers. */

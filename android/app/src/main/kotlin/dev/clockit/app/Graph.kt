@@ -52,6 +52,7 @@ class Graph(private val context: Context, val device: Device, seal: () -> KeySea
 
     private val sources = object : Sources {
         override suspend fun phoneUse(now: Long) = usage.activity(now)
+        override suspend fun lockedSince(since: Long, now: Long) = usage.lockedSince(since, now)
         override suspend fun refreshLaptop() { connector.syncOnce() }
         override suspend fun refreshCalendar() { if (device.storageOpen()) readCalendar() }
     }
@@ -90,6 +91,11 @@ class Graph(private val context: Context, val device: Device, seal: () -> KeySea
         val reading = calendar.read() ?: return
         prefs.setCalendarWaits(reading.at)
         scheduler.changed()
+    }
+
+    init {
+        // Whenever the alarms are set, Home says anew what may keep them from ringing.
+        scope.launch { scheduler.changes.collect { attempt("Looking at the permissions") { permissions.refresh() } } }
     }
 
     /** All storage is open: start everything that isn't about ringing. Safe to repeat. */

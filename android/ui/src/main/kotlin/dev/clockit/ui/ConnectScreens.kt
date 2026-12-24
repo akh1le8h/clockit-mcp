@@ -449,8 +449,10 @@ internal fun AgentScreen(clockIt: ClockIt, onBack: () -> Unit, onNext: () -> Uni
 private fun Context.copy(text: String) =
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ClockIt", text))
 
-/** What each permission is for, in the order of the last step. */
-internal enum class Ask(val permission: Permission, val title: Int, val text: Int) {
+/** What each permission is for, in the order of the last step. Not [allowance]: something else that is only named when it's in the way. */
+internal enum class Ask(val permission: Permission, val title: Int, val text: Int, val allowance: Boolean = true) {
+    ALARM_VOLUME(Permission.ALARM_VOLUME, R.string.alarm_volume_off, R.string.alarm_volume_off_text, allowance = false),
+    DO_NOT_DISTURB(Permission.DO_NOT_DISTURB, R.string.do_not_disturb, R.string.do_not_disturb_text, allowance = false),
     NOTIFICATIONS(Permission.NOTIFICATIONS, R.string.allow_notifications, R.string.allow_notifications_text),
     FULL_SCREEN(Permission.FULL_SCREEN, R.string.allow_full_screen, R.string.allow_full_screen_text),
     EXACT_ALARMS(Permission.EXACT_ALARMS, R.string.allow_exact_alarms, R.string.allow_exact_alarms_text),
@@ -464,7 +466,7 @@ internal fun AskRow(ask: Ask, granted: Boolean, onAsk: () -> Unit) {
     ListRow(
         if (granted) R.drawable.ic_check else R.drawable.ic_warning,
         stringResource(ask.title), stringResource(ask.text),
-        Modifier.clickable(enabled = !granted, role = Role.Button, onClick = onAsk).semantics { stateDescription = state },
+        Modifier.clickable(enabled = !granted, role = Role.Button, onClick = onAsk).semantics { if (ask.allowance) stateDescription = state },
         tileFill = if (granted) colors.successSoft else colors.warningSoft,
         tileTint = if (granted) colors.success else colors.warning,
     ) {
@@ -512,7 +514,7 @@ internal fun DoneScreen(clockIt: ClockIt, onHome: () -> Unit) {
             }
         }
         Title(stringResource(R.string.phone_permissions), 15, weight = Bold)
-        RowsPanel(Ask.entries) { ask -> AskRow(ask, permissions[ask.permission] == true) { clockIt.ask(ask.permission) } }
+        RowsPanel(Ask.entries.filter { it.allowance }) { ask -> AskRow(ask, permissions[ask.permission] == true) { clockIt.ask(ask.permission) } }
         Button(stringResource(R.string.go_to_home), onHome, Modifier.fillMaxWidth())
     }
 }

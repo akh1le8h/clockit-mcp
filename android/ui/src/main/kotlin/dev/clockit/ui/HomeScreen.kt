@@ -127,7 +127,7 @@ private fun missing(permissions: Map<Permission, Boolean>, rules: List<RuleRow>)
     return Ask.entries.filter { ask ->
         permissions[ask.permission] == false && when (ask) {
             Ask.NOTIFICATIONS, Ask.EXACT_ALARMS -> true
-            Ask.FULL_SCREEN -> alarms
+            Ask.FULL_SCREEN, Ask.ALARM_VOLUME, Ask.DO_NOT_DISTURB -> alarms
             Ask.USAGE -> usage
             // Has its own place on Home
             Ask.CALENDAR -> false

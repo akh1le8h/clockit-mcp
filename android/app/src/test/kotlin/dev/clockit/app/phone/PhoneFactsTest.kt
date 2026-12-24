@@ -69,6 +69,39 @@ class PhoneFactsTest {
         assertEquals(listOf(0L to Type.UNLOCK, 9 * m to Type.LOCK, 60 * m to Type.UNLOCK), locks.map { it.at to it.type })
     }
 
+    // Silence
+
+    @Test fun `why an alarm would only vibrate`() {
+        val all = android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+        val some = android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        assertNull(Silence.find(5, all, false))
+        assertEquals(Silence.VOLUME, Silence.find(0, all, true))
+        assertNull("Do Not Disturb with alarms", Silence.find(5, some, true))
+        assertEquals("and the volume at 0", Silence.VOLUME, Silence.find(0, some, true))
+        assertEquals(Silence.DO_NOT_DISTURB, Silence.find(0, some, false))
+        assertEquals("nobody may ask, but the volume tells", Silence.DO_NOT_DISTURB, Silence.find(0, some, null))
+        assertNull(Silence.find(5, some, null))
+        assertNull("alarms only", Silence.find(5, android.app.NotificationManager.INTERRUPTION_FILTER_ALARMS, false))
+        assertEquals("total silence", Silence.DO_NOT_DISTURB, Silence.find(5, android.app.NotificationManager.INTERRUPTION_FILTER_NONE, true))
+    }
+
+    @Test fun `the server hears that alarms make no sound and reminders are off`() {
+        val permissions = Permissions(context(), PhoneUsage(context()))
+        dev.clockit.app.notice.Notifications(context())
+        assertEquals(true, permissions.forServer()["alarm_sound"])
+        assertEquals(true, permissions.forServer()["reminders"])
+        assertEquals(setOf("notifications", "full_screen", "exact_alarms", "usage", "calendar", "battery", "alarm_sound", "reminders"), permissions.forServer().keys)
+        context().getSystemService(android.media.AudioManager::class.java).setStreamVolume(android.media.AudioManager.STREAM_ALARM, 0, 0)
+        val manager = context().getSystemService(android.app.NotificationManager::class.java)
+        manager.deleteNotificationChannel("reminders")
+        manager.createNotificationChannel(android.app.NotificationChannel("reminders", "Reminders", android.app.NotificationManager.IMPORTANCE_NONE))
+        assertEquals(false, permissions.forServer()["alarm_sound"])
+        assertEquals(false, permissions.forServer()["reminders"])
+        permissions.refresh()
+        assertEquals(false, permissions.state.value[dev.clockit.ui.Permission.ALARM_VOLUME])
+        assertEquals(true, permissions.state.value[dev.clockit.ui.Permission.DO_NOT_DISTURB])
+    }
+
     // Days
 
     private class Box(start: String) {

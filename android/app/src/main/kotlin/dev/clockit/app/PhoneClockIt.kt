@@ -208,9 +208,7 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
     private val refreshing = Mutex()
 
     override suspend fun refresh() = refreshing.withLock {
-        val before = permissions.value
         graph.permissions.refresh()
-        if (before - Permission.CAMERA != permissions.value - Permission.CAMERA) graph.connector.restart()
         attempt("Reading the calendar") { graph.readCalendar() }
         graph.upkeep()
         attempt("Planning the work") { Work.schedule(context) }

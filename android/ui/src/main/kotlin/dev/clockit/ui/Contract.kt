@@ -87,7 +87,8 @@ data class Connection(
     data class Laptop(val name: String, val lastSeen: Long?)
 }
 
-enum class Permission { NOTIFICATIONS, FULL_SCREEN, EXACT_ALARMS, USAGE, CALENDAR, BATTERY, CAMERA }
+/** What the app needs from the phone. For the last two: the alarm volume isn't 0, and Do Not Disturb lets alarms through. */
+enum class Permission { NOTIFICATIONS, FULL_SCREEN, EXACT_ALARMS, USAGE, CALENDAR, BATTERY, CAMERA, ALARM_VOLUME, DO_NOT_DISTURB }
 
 /** [routine] is null until the agent has sorted the day. */
 data class RoutineDay(

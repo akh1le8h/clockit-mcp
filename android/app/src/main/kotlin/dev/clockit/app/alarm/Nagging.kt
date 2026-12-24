@@ -1,7 +1,6 @@
 package dev.clockit.app.alarm
 
 import dev.clockit.app.data.Nag
-import dev.clockit.core.Interval
 
 /** Whether a repeating notification comes back. Pure, so it can be tested without a phone. */
 object Nagging {
@@ -9,13 +8,10 @@ object Nagging {
 
     enum class Step { SHOW, PASS, END }
 
-    /**
-     * [phone] is the phone's use, unlock to lock. A stretch that ended after the notification was last shown means that
-     * the phone was locked in between, even if it's unlocked again by now.
-     */
-    fun step(nag: Nag, now: Long, locked: Boolean, phone: List<Interval>?, muted: Boolean): Step = when {
+    /** [locked]: at some time since the notification was last shown, even if the phone is unlocked again by now. */
+    fun step(nag: Nag, locked: Boolean, muted: Boolean): Step = when {
         nag.count >= MOST -> Step.END
-        nag.until == PHONE_LOCKED && (locked || phone.orEmpty().any { it.to > nag.shownAt && it.to < now }) -> Step.END
+        nag.until == PHONE_LOCKED && locked -> Step.END
         muted -> Step.PASS
         else -> Step.SHOW
     }
