@@ -4,6 +4,7 @@ import dev.clockit.app.Device
 import dev.clockit.app.Log
 import dev.clockit.app.alarm.Scheduler
 import dev.clockit.app.attempt
+import dev.clockit.app.data.AppChoices
 import dev.clockit.app.data.HistoryDb
 import dev.clockit.app.data.Prefs
 import dev.clockit.app.data.RoutineRecord
@@ -27,6 +28,7 @@ class Sync(
     private val prefs: Prefs,
     private val scheduler: Scheduler,
     private val days: DayKeeper,
+    private val choices: AppChoices,
     private val calendar: suspend () -> PhoneCalendar.Reading?,
     private val permissions: () -> Map<String, Boolean>,
     private val device: Device,
@@ -128,8 +130,9 @@ class Sync(
                         rearm = true
                     }
                     is ToPhone.RoutineChanged -> routine(message.date, message.routine)
-                    is ToPhone.Apps -> Unit // Stored once the phone side of app choices is in
+                    is ToPhone.Apps -> choices.received(message.categories)
                     is ToPhone.Ack -> {
+                        if (!message.ok) choices.refused(store.dao.outgoing(message.opId)?.let(store::op), message.error)
                         store.acknowledged(message.opId)
                         if (!message.ok) {
                             Log.w("The server refused a message: ${message.error}")

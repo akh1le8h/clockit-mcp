@@ -75,11 +75,7 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
 
     override val welcomed: StateFlow<Boolean> = graph.prefs.welcomed.stateIn(scope, SharingStarted.Eagerly, false)
 
-    // Stand-in until the choices are stored
-    override val appCategories = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Category>>(emptyMap())
-    override suspend fun setAppCategory(pkg: String, name: String, category: Category?) {
-        appCategories.value = if (category == null) appCategories.value - pkg else appCategories.value + (pkg to category)
-    }
+    override val appCategories: StateFlow<Map<String, Category>> = graph.choices.flow.stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     override val connection: StateFlow<Connection> = combine(graph.prefs.link, graph.connector.connected) { link, connected ->
         Connection(
@@ -205,6 +201,11 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
 
     override suspend fun setLook(look: Look) = graph.prefs.setLook(look)
     override suspend fun setWelcomed() = graph.prefs.setWelcomed()
+
+    override suspend fun setAppCategory(pkg: String, name: String, category: Category?) = finish {
+        graph.choices.set(pkg, name, category)
+        graph.scheduler.changed()
+    }
 
     override suspend fun correctRoutine(date: LocalDate, from: Long, to: Long, title: String, category: Category) {
         val correction = Routine.Correction(Store.newId("c_"), from, to, title.trim(), category, device.now())

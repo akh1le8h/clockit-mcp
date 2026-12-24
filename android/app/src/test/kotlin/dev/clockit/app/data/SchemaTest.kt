@@ -61,6 +61,8 @@ class SchemaTest {
             old(schema, "old-history.db", "INSERT INTO days (date, json, final) VALUES ('2026-12-13', '{}', 1)")
             val db = open<HistoryDb>("old-history.db", HistoryDb.MIGRATIONS)
             assertEquals("2026-12-13", db.dao().lastFinal())
+            db.dao().putAppCategories(listOf(AppCategory("video", "wasted")))
+            assertEquals(1, db.dao().appCategories().size)
             db.close()
         }
     }

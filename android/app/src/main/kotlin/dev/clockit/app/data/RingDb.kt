@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.Flow
 
 /*
  * Everything needed to ring, and nothing else. It lives in device-protected storage, so that alarms
- * ring after a reboot before the phone is unlocked for the first time. Event titles and app names stay out of it.
+ * ring after a reboot before the phone is unlocked for the first time. Event titles stay out of it, and app names
+ * are here only while the owner's choice for an app waits for the server.
  */
 
 /** A rule as the server last sent it. */

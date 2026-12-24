@@ -84,6 +84,9 @@ How `android/app` reads the places the contract leaves open.
 - **Unpairing asks whether to keep the rules.** Pairing with another server replaces them.
 - **A new server gets the finished days from before the pairing** as well, so the agent has something to look at from the start. What waits goes out in rounds of about 250 KB, because the server takes at most 1 MB at once.
 - **A rule list with a lower `rev` than the one on the phone is left out**, except right after pairing. It can happen when a sync over HTTPS is overtaken by the socket.
+- **What apps count as is kept on the phone, with or without a server.** Changes always queue, the last one for each app only. After any pairing, the first list from the server is joined with the phone's, and the phone's choice wins. That includes pairing again with the same server, because it may have been set up anew. From then on the server's list is the right one.
+- **A server too old for app choices** refuses them, and they stay on the phone. When it sends a list for the first time, after its update, it gets them all.
+- **The daily summary** leaves out totals when nothing counted, and doesn't come at all when there is nothing to say.
 - **Redirects aren't followed**, so the device key goes to the owner's server and nowhere else.
 
 ## Building

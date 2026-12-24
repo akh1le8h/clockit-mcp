@@ -4,6 +4,7 @@ import dev.clockit.app.Phone
 import dev.clockit.app.alarm
 import dev.clockit.app.at
 import dev.clockit.app.data.Account
+import dev.clockit.app.data.AppChoices
 import dev.clockit.app.data.Store
 import dev.clockit.app.eventually
 import dev.clockit.app.history
@@ -11,6 +12,7 @@ import dev.clockit.app.phone.DayKeeper
 import dev.clockit.app.phone.PhoneCalendar
 import dev.clockit.app.prefs
 import dev.clockit.core.CalendarEvent
+import dev.clockit.core.Category
 import dev.clockit.core.DayFacts
 import dev.clockit.core.Wire
 import kotlinx.coroutines.CoroutineScope
@@ -53,7 +55,8 @@ class ConnectorTest {
     private var reading: PhoneCalendar.Reading? = null
     private var allowed = mapOf("usage" to true)
     private val days = DayKeeper(history, phone.store, phone.device, { _, _ -> null }, { emptySet() }, { it })
-    private val sync = Sync(phone.store, history, prefs, phone.scheduler, days, { reading }, { allowed }, phone.device, "0.1.0", 5)
+    private val choices = AppChoices(history, phone.store) { "Name of $it" }
+    private val sync = Sync(phone.store, history, prefs, phone.scheduler, days, choices, { reading }, { allowed }, phone.device, "0.1.0", 5)
     private val connector = Connector(Http.client(), prefs, sync, phone.scheduler.changes, scope, onTooOld = { tooOld++ }, pongWithin = 300)
 
     @Before fun start() = runBlocking {
@@ -247,6 +250,63 @@ class ConnectorTest {
         assertEquals(at("2026-12-14T09:00"), phone.alarms.rule("s")!!.at)
         sync.receive(listOf(Wire.decode("""{"type":"laptop","intervals":[[${at("2026-12-13T20:00")},${at("2026-12-13T22:30")}]]}""")), Sync.Session())
         assertEquals(at("2026-12-14T06:30"), phone.alarms.rule("s")!!.at)
+    }
+
+    // What apps count as
+
+    private fun apps(vararg choices: Pair<String, String>) = """{"type":"apps","categories":{${choices.joinToString(",") { (pkg, category) -> "\"$pkg\":\"$category\"" }}}}"""
+    private suspend fun said() = phone.store.waitingAppCategories().associate { op -> op.data.text("pkg") to op.data.text("category") }
+    private suspend fun hear(message: String) = sync.receive(listOf(Wire.decode(message)), Sync.Session())
+
+    @Test fun `a new server gets the choices, and the phone's wins`() = runBlocking {
+        // Made without any server.
+        choices.set("video", "Video", Category.WASTED)
+        choices.set("chat", "Chat", Category.PERSONAL)
+        phone.store.forgetServer(keepRules = false)
+        assertEquals("unpairing keeps them", 2, choices.all().size)
+        phone.store.setPaired()
+
+        hear(apps("video" to "personal", "docs" to "productive"))
+        assertEquals(mapOf("video" to Category.WASTED, "chat" to Category.PERSONAL, "docs" to Category.PRODUCTIVE), choices.all())
+        assertEquals(mapOf("video" to "wasted", "chat" to "personal"), said())
+        assertEquals("Name of video", phone.store.waitingAppCategories().first { it.data.text("pkg") == "video" }.data.text("name"))
+
+        // From now on the server's list counts, with what it hasn't confirmed on top.
+        hear(apps("docs" to "personal", "chat" to "personal"))
+        assertEquals(mapOf("video" to Category.WASTED, "chat" to Category.PERSONAL, "docs" to Category.PERSONAL), choices.all())
+        phone.store.waitingAppCategories().forEach { phone.store.acknowledged(it.opId) }
+        hear(apps("docs" to "personal"))
+        assertEquals(mapOf("docs" to Category.PERSONAL), choices.all())
+        assertTrue(said().isEmpty())
+    }
+
+    @Test fun `a reinstalled phone gets the server's choices`() = runBlocking {
+        hear(apps("video" to "wasted"))
+        assertEquals(mapOf("video" to Category.WASTED), choices.all())
+        assertTrue(said().isEmpty())
+    }
+
+    @Test fun `only the last choice for an app waits, and depends takes it away`() = runBlocking {
+        hear(apps("video" to "wasted"))
+        choices.set("video", "Video", Category.PRODUCTIVE)
+        choices.set("video", "Video", null)
+        choices.set("other", "Other", Category.WASTED)
+        assertTrue(choices.all().isEmpty())
+        assertEquals(mapOf("video" to "depends"), said())
+        hear(apps("video" to "wasted"))
+        assertTrue(choices.all().isEmpty())
+    }
+
+    @Test fun `a server that doesn't know choices leaves them on the phone, and gets them after its update`() = runBlocking {
+        hear(apps())
+        choices.set("video", "Video", Category.WASTED)
+        val op = phone.store.waitingAppCategories().single().opId
+        hear("""{"type":"ack","op_id":"$op","ok":false,"error":"unknown_op","message":"This server doesn't know that op."}""")
+        assertTrue(said().isEmpty())
+        assertEquals(mapOf("video" to Category.WASTED), choices.all())
+        hear(apps())
+        assertEquals(mapOf("video" to Category.WASTED), choices.all())
+        assertEquals(mapOf("video" to "wasted"), said())
     }
 
     // Over HTTPS

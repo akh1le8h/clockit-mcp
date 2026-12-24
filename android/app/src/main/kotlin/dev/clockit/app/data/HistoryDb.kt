@@ -12,6 +12,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /* What the screens show about the past. In the usual storage, so it's only readable after the first unlock. */
@@ -28,6 +29,10 @@ data class RoutineRecord(@PrimaryKey val date: String, val json: String)
 @Entity(tableName = "calendar")
 data class EventRecord(@PrimaryKey val id: String, val start: Long, val json: String)
 
+/** What the owner says an app counts as. An app that isn't here depends. */
+@Entity(tableName = "app_categories")
+data class AppCategory(@PrimaryKey val pkg: String, val category: String)
+
 @Dao
 interface HistoryDao {
     @Query("SELECT * FROM days WHERE date BETWEEN :from AND :to") fun daysFlow(from: String, to: String): Flow<List<DayRecord>>
@@ -39,6 +44,7 @@ interface HistoryDao {
     @Query("DELETE FROM days WHERE date < :date") suspend fun pruneDays(date: String)
 
     @Query("SELECT * FROM routines WHERE date BETWEEN :from AND :to") fun routinesFlow(from: String, to: String): Flow<List<RoutineRecord>>
+    @Query("SELECT * FROM routines WHERE date BETWEEN :from AND :to") suspend fun routines(from: String, to: String): List<RoutineRecord>
     @Query("SELECT * FROM routines WHERE date = :date") suspend fun routine(date: String): RoutineRecord?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putRoutine(routine: RoutineRecord)
     @Query("DELETE FROM routines WHERE date = :date") suspend fun deleteRoutine(date: String)
@@ -53,15 +59,31 @@ interface HistoryDao {
         clearEvents()
         putEvents(events)
     }
+
+    @Query("SELECT * FROM app_categories") fun appCategoriesFlow(): Flow<List<AppCategory>>
+    @Query("SELECT * FROM app_categories") suspend fun appCategories(): List<AppCategory>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putAppCategories(categories: List<AppCategory>)
+    @Query("DELETE FROM app_categories") suspend fun clearAppCategories()
+    @Query("DELETE FROM app_categories WHERE pkg = :pkg") suspend fun deleteAppCategory(pkg: String)
+    @Transaction suspend fun replaceAppCategories(categories: List<AppCategory>) {
+        clearAppCategories()
+        putAppCategories(categories)
+    }
 }
 
-@Database(entities = [DayRecord::class, RoutineRecord::class, EventRecord::class], version = 1)
+@Database(entities = [DayRecord::class, RoutineRecord::class, EventRecord::class, AppCategory::class], version = 2)
 abstract class HistoryDb : RoomDatabase() {
     abstract fun dao(): HistoryDao
 
     companion object {
         /** One entry for every version step. */
-        val MIGRATIONS: Array<Migration> = emptyArray()
+        val MIGRATIONS: Array<Migration> = arrayOf(
+            object : Migration(1, 2) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE IF NOT EXISTS `app_categories` (`pkg` TEXT NOT NULL, `category` TEXT NOT NULL, PRIMARY KEY(`pkg`))")
+                }
+            },
+        )
 
         fun open(context: Context): HistoryDb =
             Room.databaseBuilder(context, HistoryDb::class.java, "history.db").addMigrations(*MIGRATIONS).build()

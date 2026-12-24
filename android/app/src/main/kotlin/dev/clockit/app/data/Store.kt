@@ -3,6 +3,7 @@ package dev.clockit.app.data
 import androidx.room.withTransaction
 import dev.clockit.app.Log
 import dev.clockit.core.CalendarEvent
+import dev.clockit.core.Category
 import dev.clockit.core.Interval
 import dev.clockit.core.Rule
 import dev.clockit.core.Settings
@@ -14,9 +15,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 import java.security.SecureRandom
 
 /** Reading and writing what [RingDb] holds. The rules are the server's last list with the owner's unsent changes on top. */
@@ -78,6 +82,21 @@ class Store(private val db: RingDb, private val now: () -> Long) {
         return id
     }
 
+    /** What the owner has just said an app counts as, null when it depends. It takes the place of what still waits for the same app. */
+    suspend fun queueAppCategory(pkg: String, name: String, category: Category?) = db.withTransaction {
+        for (waiting in dao.ops()) if (op(waiting)?.takeIf { it.op == APP_CATEGORY }?.data?.get("pkg") == JsonPrimitive(pkg)) dao.deleteOutgoing(waiting.opId)
+        queueOp(APP_CATEGORY, buildJsonObject { put("pkg", pkg); put("name", name); put("category", category?.name?.lowercase() ?: "depends") })
+        Unit
+    }
+
+    /** The owner's choices for apps that the server hasn't confirmed. */
+    suspend fun waitingAppCategories(): List<ToServer.Op> = dao.ops().mapNotNull(::op).filter { it.op == APP_CATEGORY }
+
+    /** Whether the server has the choices of this phone, so that its list is the right one from now on. */
+    suspend fun appCategoriesShared() = dao.meta(APPS_SHARED) == "yes"
+    suspend fun setAppCategoriesShared(shared: Boolean) =
+        if (shared) dao.putMeta(Meta(APPS_SHARED, "yes")) else dao.deleteMeta(APPS_SHARED)
+
     suspend fun queueFired(ruleId: String, at: Long, date: String, result: String, reason: String? = null) {
         if (!paired()) return
         val id = newId("f_")
@@ -95,6 +114,7 @@ class Store(private val db: RingDb, private val now: () -> Long) {
     suspend fun setPaired() {
         dao.putMeta(Meta(PAIRED, "yes"))
         dao.deleteMeta(REV)
+        dao.deleteMeta(APPS_SHARED)
     }
 
     /**
@@ -176,11 +196,14 @@ class Store(private val db: RingDb, private val now: () -> Long) {
         dao.deleteMeta(PAIRED)
         dao.deleteMeta(REV)
         dao.deleteMeta(SETTINGS)
+        dao.deleteMeta(APPS_SHARED)
     }
 
     suspend fun <T> transaction(block: suspend () -> T): T = db.withTransaction(block)
 
     companion object {
+        const val APP_CATEGORY = "app.category"
+        private const val APPS_SHARED = "apps_shared"
         private const val PAIRED = "paired"
         private const val REV = "rev"
         private const val RULES_BY = "rules_by"

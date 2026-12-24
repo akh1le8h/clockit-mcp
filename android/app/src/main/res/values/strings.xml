@@ -35,17 +35,19 @@
 
     <!-- Summaries -->
     <string name="summary_title">Your day, %1$s</string>
-    <string name="summary_sorted">Productive %1$s · Personal %2$s · Wasted %3$s</string>
-    <plurals name="summary_unsorted">
-        <item quantity="one">%2$s on your phone, %1$d unlock. Your agent hasn\'t sorted this day yet.</item>
-        <item quantity="other">%2$s on your phone, %1$d unlocks. Your agent hasn\'t sorted this day yet.</item>
+    <string name="summary_totals">Productive %1$s · Personal %2$s · Wasted %3$s</string>
+    <string name="summary_depends">" · Depends %1$s"</string>
+    <plurals name="summary_phone">
+        <item quantity="one">%2$s on your phone, %1$d unlock.</item>
+        <item quantity="other">%2$s on your phone, %1$d unlocks.</item>
     </plurals>
-    <string name="summary_no_facts">Your agent hasn\'t sorted this day yet.</string>
+    <string name="summary_choose">Say in ClockIt what your apps count as, and you\'ll see your totals here.</string>
     <string name="weekly_title">Your screen time this week</string>
     <string name="weekly_average">%1$s a day.</string>
     <string name="weekly_more">%1$s a day, %2$d%% more than last week.</string>
     <string name="weekly_less">%1$s a day, %2$d%% less than last week.</string>
     <string name="weekly_same">%1$s a day, the same as last week.</string>
+    <string name="weekly_totals">An average day: productive %1$s, personal %2$s, wasted %3$s.</string>
     <string name="weekly_apps">Most used: %1$s.</string>
 
     <!-- Pairing and unpairing -->

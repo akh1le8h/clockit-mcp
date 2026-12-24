@@ -12,6 +12,7 @@ import dev.clockit.app.alarm.PhoneRinger
 import dev.clockit.app.alarm.Scheduler
 import dev.clockit.app.alarm.Sources
 import dev.clockit.app.alarm.SystemAlarms
+import dev.clockit.app.data.AppChoices
 import dev.clockit.app.data.HistoryDb
 import dev.clockit.app.data.KeySeal
 import dev.clockit.app.data.Prefs
@@ -71,13 +72,14 @@ class Graph(private val context: Context, val device: Device, seal: () -> KeySea
     val permissions by lazy { Permissions(context, usage) }
     val calendar by lazy { PhoneCalendar(context, history, store, device) }
     val days by lazy { DayKeeper(history, store, device, usage::events, usage::ignored, usage::name) }
+    val choices by lazy { AppChoices(history, store, usage::name) }
     private val http by lazy { Http.client() }
     private val sync by lazy {
-        Sync(store, history, prefs, scheduler, days, calendar::read, permissions::forServer, device, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        Sync(store, history, prefs, scheduler, days, choices, calendar::read, permissions::forServer, device, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
     }
     val connector by lazy { Connector(http, prefs, sync, scheduler.changes, scope, onTooOld = notifications::tooOld) }
     val pairing by lazy { Pairing(http, phoneName(), BuildConfig.VERSION_NAME, BuildConfig.DEBUG) }
-    private val summaries by lazy { Summaries(context, history, store, prefs, device, notifications) }
+    private val summaries by lazy { Summaries(context, history, store, choices, prefs, device, notifications) }
     val clockIt by lazy { PhoneClockIt(context, this) }
 
     private fun phoneName(): String {
