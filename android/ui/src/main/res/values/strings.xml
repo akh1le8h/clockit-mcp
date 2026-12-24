@@ -308,7 +308,7 @@
     <string name="never_synced">Not synced yet</string>
     <string name="open_setup">Open the setup page</string>
     <string name="disconnect">Disconnect this phone</string>
-    <string name="disconnect_text">Disconnecting stops changes from your agent. Your alarms stay on this phone.</string>
+    <string name="disconnect_text">Disconnecting stops changes from your agent. You can keep your alarms.</string>
     <string name="about">About</string>
     <string name="version">Version</string>
     <string name="version_text">%1$s · open source under AGPL v3</string>

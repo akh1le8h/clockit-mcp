@@ -91,3 +91,16 @@ How `android/core` reads the places the contract leaves open.
 - **Screen time periods end with the current day, week or month.** 3M is 13 whole weeks, 1Y the last 12 months. Bars for a week or a month show a daily average, so one that has just begun isn't small. A week takes its month label from its Wednesday, as in the design.
 - **Comparisons need days to compare with**: 3 for a day or a week, 7 for a month, 14 for 3M, 28 for 6M and 1Y.
 - **Statistics**: Focus is productive time, Active is blocks of kind `body` that weren't missed. A streak is the latest run that reaches into the last seven days shown, as in the design, so a free weekend doesn't hide it.
+
+## Screens
+
+- **Sheets and menus are drawn inside the screen**, not in windows of their own as in Material 3. They look exactly like the design, and one picture shows the whole screen. Back, dragging, tapping beside them and screen readers work as usual.
+- **"Done" on a page of the Days sheet applies the choice at once.** Back leads to the list of options instead. Suggested before the first choice are tomorrow, tomorrow's weekday and the one three days later, and that day of the month.
+- **Home has one card for the first sleep rule**, and lists the others below, waiting prompts first. If a missing permission can keep an alarm or rule from working, that shows above it, with the way to fix it.
+- **"Pair with your agent again" shows the connector URL and the steps.** The design says "Shows a new pairing code", but the code is for the phone. Tapping "Server" opens a sheet with the setup page and "Disconnect".
+- **Full-screen alarms have a row in Settings only when they aren't allowed.** The design has no row for them.
+- **A phone use dot on the timeline is always orange.** It would look like work if it followed the Ocean accent.
+- **In dark mode the accents are lighter, with dark text on them**, because the light ones are too dim to read there.
+- **Text on a fixed shape** (days in a calendar, tab names, chart labels) grows less than the rest when the phone's text is large. Things side by side move below each other from 130%.
+- **The camera needs a tap first**, since the code can also be typed.
+- **Screens are drawn in tests** (`ScreenshotTest`), and the Screens workflow puts the pictures into an artifact and small copies into its log.

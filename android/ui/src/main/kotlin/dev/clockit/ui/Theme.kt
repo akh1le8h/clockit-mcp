@@ -1,5 +1,8 @@
 package dev.clockit.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.MaterialTheme
@@ -9,11 +12,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -28,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import kotlin.math.roundToInt
 
 /** The design's colour tokens. */
@@ -127,9 +133,29 @@ internal fun ClockItTheme(look: Look, content: @Composable () -> Unit) {
             error = p.danger, onError = p.onDanger,
         )
     }
+    BarIcons(dark)
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(LocalPalette provides p, content = content)
     }
+}
+
+/** The app's theme can differ from the phone's, so the icons in the status and navigation bar have to follow it. */
+@Composable
+private fun BarIcons(dark: Boolean) {
+    val view = LocalView.current
+    SideEffect {
+        val window = view.context.activity()?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+}
+
+private tailrec fun Context.activity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.activity()
+    else -> null
 }
 
 internal val Normal = FontWeight.Normal
