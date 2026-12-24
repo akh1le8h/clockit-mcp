@@ -188,7 +188,7 @@ object Stats {
     private class Measured(
         span: Span, today: LocalDate, routines: Map<LocalDate, Routine>, days: Map<LocalDate, DayFacts>, total: (LocalDate) -> Totals.Ms,
     ) {
-        val dates = (routines.keys).filter { it in span && it <= today }.sorted()
+        val dates = (routines.keys + days.keys).filter { it in span && it <= today }.sorted()
         val routines = dates.mapNotNull(routines::get)
         val facts = dates.mapNotNull(days::get)
         private val totals by lazy { dates.map(total) }
