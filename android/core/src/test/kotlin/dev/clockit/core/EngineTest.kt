@@ -488,7 +488,7 @@ class EngineTest {
         val rule = stretch.copy(`when` = When.Interval(60, During.LAPTOP))
         val beats = listOf(use("2026-12-14T10:00", "2026-12-14T10:55"))
         assertEquals("4 minutes old", "2026-12-14T11:04 2026-12-14 null", next(rule, world("2026-12-14T10:59", rule, laptop = beats)))
-        assertEquals("look again in a minute, not in a second", later("2026-12-14T11:06", "2026-12-14"),
+        assertEquals("not there yet", later("2026-12-14T11:06", "2026-12-14"),
             decide(rule, "2026-12-14", world("2026-12-14T11:01", rule, laptop = beats)))
         assertEquals("closed", "null null needs_use", next(rule, world("2026-12-14T11:02", rule, laptop = beats)))
         assertEquals("the phone doesn't matter", "null null needs_use", next(rule, world("2026-12-14T11:02", rule, phone = listOf(use("2026-12-14T09:00", "2026-12-14T11:02")))))

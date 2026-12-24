@@ -204,8 +204,7 @@ object Days {
             while (at < use.to) {
                 val local = Instant.ofEpochMilli(at).atZone(zone)
                 val hourEnd = at + HOUR - (local.minute * MINUTE + local.second * SECOND + local.nano / 1_000_000)
-                val change = zone.rules.nextTransition(local.toInstant())?.instant?.toEpochMilli() ?: Long.MAX_VALUE
-                val end = minOf(use.to, hourEnd, change)
+                val end = minOf(use.to, hourEnd)
                 hours[local.hour] += end - at
                 at = end
             }

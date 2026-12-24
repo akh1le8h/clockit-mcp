@@ -43,6 +43,8 @@ class DaysTest {
     @Test fun lostLockEvent() {
         assertEquals(uses("13T21:00 13T23:00", "14T07:00 14T07:10"),
             activity("14T07:30", "13T21:00 UNLOCK", "13T23:00 SCREEN_OFF", "14T03:00 SCREEN_ON", "14T03:01 SCREEN_OFF", "14T07:00 UNLOCK", "14T07:10 LOCK"))
+        assertEquals("an app that comes to the front in the dark", uses("13T21:00 13T23:00", "14T07:00 14T07:10"),
+            activity("14T07:30", "13T21:00 UNLOCK", "13T23:00 SCREEN_OFF", "13T23:01 APP_FRONT music", "14T07:00 UNLOCK", "14T07:10 LOCK"))
         assertEquals("a second unlock in the middle", uses("13T21:00 13T23:00"), activity("14T07:30", "13T21:00 UNLOCK", "13T21:30 UNLOCK", "13T23:00 LOCK"))
     }
 
@@ -170,5 +172,9 @@ class DaysTest {
         val autumn = day("2026-10-25", "2026-10", "25T01:00", "25T04:00")
         assertEquals(4 * HOUR, autumn.screenMs)
         assertEquals("02:00 to 03:00 happens twice", listOf(HOUR, 2 * HOUR, HOUR), autumn.hoursMs.subList(1, 4))
+        // Half an hour back at 02:00
+        val zone = ZoneId.of("Australia/Lord_Howe")
+        val lines = events("05T01:00 APP_FRONT video", "05T03:00 LOCK", month = "2026-04", zone = zone)
+        assertEquals(listOf(90 * MINUTE, HOUR), Days.facts(day("2026-04-05"), zone, lines, at("2026-04-05T12:00", zone), emptySet()) { it }.hoursMs.subList(1, 3))
     }
 }

@@ -362,7 +362,7 @@ object Engine {
 
     // interval, on a device
 
-    private class Use(val inUse: Boolean, val fresh: Boolean, val missing: Long, val counting: Span?, val ahead: List<Span>)
+    private class Use(val inUse: Boolean, val missing: Long, val counting: Span?, val ahead: List<Span>)
 
     private fun use(interval: When.Interval, rule: Rule, world: World, device: List<Interval>): Use {
         val today = today(world)
@@ -380,7 +380,7 @@ object Engine {
         val lag = if (interval.during == During.LAPTOP) LAPTOP_LAG else 0
         // The count may be reached at the very end of a stretch
         val counting = spans.lastOrNull { it.from <= world.now && it.to > world.now - SAME_MINUTE }
-        return Use(idle <= lag, idle == 0L, interval.everyMin * MINUTE - counted, counting, spans.filter { it.to > world.now })
+        return Use(idle <= lag, interval.everyMin * MINUTE - counted, counting, spans.filter { it.to > world.now })
     }
 
     private fun device(interval: When.Interval, world: World) = if (interval.during == During.PHONE) world.phone else world.laptop
@@ -397,9 +397,7 @@ object Engine {
             // Later today, or straight on from the stretch before. Beyond that, it isn't an estimate any more
             if (if (end == null) localDate(from, world.zone) != today(world) else from != end) break
             if (missing <= span.to - from) {
-                // With laptop activity that is minutes old, look again in a minute at the earliest
-                val soonest = world.now + if (use.fresh || missing <= 0) SECOND else MINUTE
-                return Next(maxOf(from + missing, soonest), span.date)
+                return Next(maxOf(from + missing, world.now + SECOND), span.date)
             }
             missing -= span.to - from
             end = span.to
