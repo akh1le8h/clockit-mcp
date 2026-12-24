@@ -57,6 +57,68 @@ class DaysTest {
             activity("14T07:00", "13T21:00 UNLOCK", "13T21:40 SCREEN_OFF", "13T22:02 SHUTDOWN", "13T22:03 STARTUP"))
     }
 
+    // Without a lock screen
+
+    @Test fun noLockScreen() {
+        val lines = arrayOf(
+            "13T21:00 SCREEN_ON", "13T21:00 APP_FRONT launcher", "13T21:02 APP_FRONT youtube", "13T23:12 SCREEN_OFF",
+            "14T03:00 SCREEN_ON", "14T03:01 SCREEN_OFF", // a notification
+            "14T07:30 SCREEN_ON", "14T07:30:20 APP_FRONT chrome",
+        )
+        assertEquals(uses("13T21:00 13T23:12", "14T07:30 14T07:40"), activity("14T07:40", *lines))
+        assertEquals("sleep start", at("2026-12-13T23:12"), Engine.sleepStart(at("2026-12-14T07:00"), activity("14T07:00", *lines), emptyList()))
+        assertEquals("only notifications", uses(), activity("14T07:40", "13T21:00 SCREEN_ON", "13T21:01 SCREEN_OFF", "14T03:00 SCREEN_ON", "14T03:01 SCREEN_OFF"))
+        assertEquals("the app is reported a moment before the screen", uses("13T21:00:01 13T21:10"),
+            activity("14T07:40", "13T20:00 SCREEN_OFF", "13T21:00 APP_FRONT chrome", "13T21:00:01 SCREEN_ON", "13T21:10 SCREEN_OFF"))
+        assertEquals("or long before", uses(), activity("14T07:40", "13T20:00 SCREEN_OFF", "13T20:30 APP_FRONT music", "13T21:00 SCREEN_ON", "13T21:10 SCREEN_OFF"))
+    }
+
+    @Test fun noLockScreenCountsUses() {
+        val facts = facts("14T12:00", "13T07:00 SCREEN_ON", "13T07:00 APP_FRONT chrome", "13T07:10 SCREEN_OFF", "13T07:11 SCREEN_ON", "13T07:11 APP_FRONT chrome", "13T07:20 SCREEN_OFF",
+            "13T12:00 SCREEN_ON", "13T12:01 SCREEN_OFF", "13T23:00 SCREEN_ON", "13T23:00 APP_FRONT chrome", "13T23:30 SCREEN_OFF")
+        assertEquals(3, facts.unlocks)
+        assertEquals(at("2026-12-13T07:00"), facts.firstUnlock)
+        assertEquals(at("2026-12-13T23:30"), facts.lastLock)
+        assertEquals(19 * MINUTE, facts.first30MinMs)
+        assertNull("in use now", facts("13T07:05", "13T07:00 SCREEN_ON", "13T07:00 APP_FRONT chrome").lastLock)
+    }
+
+    @Test fun rebootWithoutALockScreen() {
+        assertEquals(uses("13T21:00 13T22:00", "13T22:03 13T22:30", "13T23:00 13T23:05"),
+            activity("14T07:00", "13T21:00 SCREEN_ON", "13T21:00 APP_FRONT chrome", "13T22:00 SHUTDOWN", "13T22:02 STARTUP", "13T22:03 APP_FRONT launcher", "13T22:30 SCREEN_OFF",
+                "13T23:00 SCREEN_ON", "13T23:00 APP_FRONT chrome", "13T23:05 SCREEN_OFF"))
+        assertEquals("with one, an app in front after a restart is no use", uses("13T21:00 13T22:00"),
+            activity("14T07:00", "13T21:00 UNLOCK", "13T22:00 LOCK", "14T02:00 SHUTDOWN", "14T02:01 STARTUP", "14T02:02 APP_FRONT home", "14T02:03 SCREEN_OFF"))
+    }
+
+    @Test fun lockScreenTurnedOff() {
+        // Unlocked at 20:00 for the last time, then the lock screen was turned off
+        val lines = arrayOf(
+            "13T19:00 UNLOCK", "13T19:10 LOCK", "13T20:00 UNLOCK", "13T20:01 APP_FRONT settings", "13T20:30 SCREEN_OFF",
+            "13T22:00 SCREEN_ON", "13T22:00 APP_FRONT youtube", "13T23:00 SCREEN_OFF", "13T23:10 SCREEN_ON", "13T23:10 APP_FRONT youtube", "13T23:12 SCREEN_OFF",
+            "14T03:00 SCREEN_ON", "14T03:01 SCREEN_OFF", "14T07:00 SCREEN_ON", "14T07:00 APP_FRONT chrome",
+        )
+        assertEquals(uses("13T19:00 13T19:10", "13T20:00 13T20:30", "13T22:00 13T23:00", "13T23:10 13T23:12", "14T07:00 14T07:30"), activity("14T07:30", *lines))
+        assertEquals("the night isn't one long use", at("2026-12-13T23:12"), Engine.sleepStart(at("2026-12-14T06:00"), activity("14T06:00", *lines), emptyList()))
+        assertEquals(4, facts("14T07:30", *lines).unlocks)
+        val reboot = arrayOf("13T20:00 UNLOCK", "13T20:30 SCREEN_OFF", "13T23:00 SHUTDOWN", "13T23:01 STARTUP", "13T23:02 APP_FRONT chrome", "13T23:12 SCREEN_OFF")
+        assertEquals("and restarted", uses("13T20:00 13T20:30", "13T23:02 13T23:12"), activity("14T07:00", *reboot))
+    }
+
+    @Test fun lockScreenTurnedOn() {
+        assertEquals(uses("13T19:00 13T19:10", "13T20:00 13T20:30", "13T23:00 13T23:12"),
+            activity("14T07:00", "13T19:00 SCREEN_ON", "13T19:00 APP_FRONT chrome", "13T19:10 SCREEN_OFF", "13T20:00 SCREEN_ON", "13T20:00 APP_FRONT settings", "13T20:30 LOCK", "13T20:30 SCREEN_OFF",
+                "13T21:00 SCREEN_ON", "13T21:00 APP_FRONT camera", "13T21:05 SCREEN_OFF", "13T23:00 SCREEN_ON", "13T23:00 UNLOCK", "13T23:12 LOCK"))
+    }
+
+    @Test fun aLockScreenThatWaits() {
+        val lines = arrayOf("13T21:00 UNLOCK", "13T22:00 SCREEN_OFF", "13T22:30 SCREEN_ON", "13T22:30 APP_FRONT chrome", "13T22:40 SCREEN_OFF", "13T23:10 LOCK")
+        assertEquals("dark for 30 minutes is still unlock to lock", uses("13T21:00 13T23:10"), activity("14T07:00", *lines))
+        assertEquals(1, facts("14T07:00", *lines).unlocks)
+        assertEquals("locked before the first unlock, whatever was in front", uses("14T07:00 14T07:10"),
+            activity("14T08:00", "14T06:30 SCREEN_ON", "14T06:30 APP_FRONT clockit", "14T06:40 SCREEN_OFF", "14T07:00 UNLOCK", "14T07:10 LOCK"))
+    }
+
     // Apps
 
     @Test fun appsSwitchWithoutBack() {

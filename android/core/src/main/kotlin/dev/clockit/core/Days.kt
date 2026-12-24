@@ -16,7 +16,10 @@ object Days {
     /** Unlocks, first unlock and last lock belong to the evening before until then. */
     private val EARLY = LocalTime.of(4, 0)
 
-    /** Unlock to lock. Closes intervals at shutdown, and at screen off when no lock event follows. */
+    /**
+     * Unlock to lock. Closes intervals at shutdown, and at screen off when no lock event follows. Without a lock screen,
+     * from the screen going on with an app in front to the screen going off.
+     */
     fun activity(events: List<UsageEvent>, now: Long): List<Interval> = stays(ordered(events, now), now).map { Interval(it.from, it.to) }
 
     /**
@@ -46,7 +49,7 @@ object Days {
         val morning = instantOf(date, EARLY, zone)
         val night = instantOf(date.plusDays(1), EARLY, zone)
         val stays = stays(known, now)
-        val unlocks = stays.filter { it.unlocked && it.from in morning until night }.map { it.from }
+        val unlocks = stays.filter { it.counted && it.from in morning until night }.map { it.from }
         val firstUnlock = unlocks.firstOrNull()
         val unlockedNow = now < night && stays.lastOrNull()?.open == true
 
@@ -67,23 +70,63 @@ object Days {
 
     // Unlocked
 
-    /** [unlocked] is false when the phone was already unlocked at the first event. An [open] one ends at now for want of a better end. */
-    private class Stay(val from: Long, val to: Long, val unlocked: Boolean, val open: Boolean = false)
+    /**
+     * [counted] is false when the phone was already in use at the first event, so nobody saw it being unlocked.
+     * An [open] one ends at now for want of a better end.
+     */
+    private class Stay(val from: Long, val to: Long, val counted: Boolean, val open: Boolean = false)
 
+    /** The longest a phone waits before it locks. Dark for longer without a lock event means there is no lock screen. */
+    private const val LOCK_DELAY = 30 * MINUTE
+    /** An app may come to the front a moment before the screen is reported to be on. */
+    private const val WAKING = 2 * SECOND
+
+    /**
+     * From unlock to lock. On a phone without a lock screen, from the screen going on, if an app comes to the front, to
+     * the screen going off. The lock screen can be turned on and off in between, so this is told from the events:
+     * turning it on shows as a lock without an unlock before, turning it off as a long dark time without a lock.
+     */
     private fun stays(events: List<UsageEvent>, now: Long): List<Stay> {
         val stays = ArrayList<Stay>()
         var since: Long? = null
-        /** Whether anything so far said if the phone is locked. */
-        var known = false
+        var counted = false
+        // Before the first event about the lock: an unlock means it was locked, anything else that it wasn't
+        var locked = events.firstOrNull { it.type == UsageEvent.Type.UNLOCK || it.type == UsageEvent.Type.LOCK }?.type == UsageEvent.Type.UNLOCK
+        var noLockScreen = !locked
         var screenOn = true
+        /** When the screen went on, if nothing has begun or ended since. */
+        var on: Long? = null
         /** When the screen went off. Only the end if no lock follows, and nothing is used before. */
         var off: Long? = null
-        var previous = 0L
+        /** The last app that came to the front in the dark. */
+        var inTheDark: Long? = null
+        var seenDark = false
+        var previous: Long? = null
 
+        fun open(at: Long, count: Boolean) {
+            since = at
+            counted = count
+        }
         fun close(at: Long) {
-            since?.let { stays += Stay(it, at, unlocked = true) }
+            since?.let { stays += Stay(it, at, counted) }
             since = null
             off = null
+            on = null
+        }
+        /** An app is in front and the screen is on. */
+        fun used(at: Long) {
+            if (locked) return
+            val from = on ?: at
+            val dark = off
+            if (since != null && dark != null) {
+                if (from - dark <= LOCK_DELAY) {
+                    off = null
+                } else {
+                    noLockScreen = true
+                    close(dark)
+                }
+            }
+            if (since == null) open(from, seenDark)
         }
         for (event in events) {
             val at = event.at
@@ -91,39 +134,48 @@ object Days {
                 UsageEvent.Type.UNLOCK -> {
                     // A second unlock without a lock in between: the lock event got lost
                     off?.let(::close)
-                    if (since == null) since = at
-                    known = true
+                    if (since == null) open(at, count = true)
+                    locked = false
+                    noLockScreen = false
                     screenOn = true
                 }
                 UsageEvent.Type.LOCK -> {
-                    if (!known && at > events.first().at) stays += Stay(events.first().at, at, unlocked = false)
                     close(at)
-                    known = true
+                    locked = true
+                    noLockScreen = false
                 }
                 UsageEvent.Type.SCREEN_OFF -> {
-                    if (since != null && off == null) off = at
+                    if (noLockScreen) close(at) else if (since != null && off == null) off = at
                     screenOn = false
+                    seenDark = true
                 }
-                UsageEvent.Type.SCREEN_ON -> screenOn = true
-                UsageEvent.Type.APP_FRONT -> if (screenOn) off = null
-                UsageEvent.Type.APP_BACK -> {}
-                UsageEvent.Type.SHUTDOWN -> {
-                    close(off ?: at)
-                    known = true
-                }
-                UsageEvent.Type.STARTUP -> {
-                    // Without a shutdown event the power was lost, some time after the event before
-                    close(off ?: previous)
-                    known = true
+                UsageEvent.Type.SCREEN_ON -> {
+                    if (!screenOn || previous == null) on = at
                     screenOn = true
+                    seenDark = true
+                    if (inTheDark.let { it != null && at - it <= WAKING }) used(at)
+                    inTheDark = null
+                }
+                UsageEvent.Type.APP_FRONT -> if (screenOn) used(at) else inTheDark = at
+                // Only at the very beginning does this say something new: the app was in front before
+                UsageEvent.Type.APP_BACK -> if (previous == null) used(at)
+                UsageEvent.Type.SHUTDOWN, UsageEvent.Type.STARTUP -> {
+                    // Without a shutdown event the power was lost, some time after the event before
+                    val end = if (event.type == UsageEvent.Type.SHUTDOWN) at else previous ?: at
+                    val dark = off
+                    if (dark != null && end - dark > LOCK_DELAY) noLockScreen = true
+                    close(dark ?: end)
+                    // It starts locked if there is a lock screen
+                    locked = !noLockScreen
+                    screenOn = true
+                    seenDark = true
                 }
             }
             previous = at
         }
-        val open = since
-        if (open != null) {
+        since?.let { from ->
             val end = off
-            stays += if (end != null) Stay(open, end, unlocked = true) else Stay(open, now, unlocked = true, open = true)
+            stays += if (end != null) Stay(from, end, counted) else Stay(from, now, counted, open = true)
         }
         return stays
     }

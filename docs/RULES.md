@@ -91,7 +91,7 @@ A `once` rule that has fired, been skipped or been missed turns itself off (`ena
 
 Activity is a list of `[from, to]` instants. There are two sources:
 
-- **phone**: from unlock to lock, read from Android usage events. The screen lighting up without an unlock is not activity.
+- **phone**: from unlock to lock, read from Android usage events. The screen lighting up without an unlock is not activity. A phone without a lock screen has no unlocks and locks. There, activity is from the screen going on, if an app comes to the front, to the screen going off, and each of those counts as an unlock. The phone counts as having no lock screen when nothing says it was unlocked or locked, or when the screen was off for more than 30 minutes without locking.
 - **laptop**: from the heartbeat script, by way of the server.
 
 Before use, clip both lists to `now`, merge them, and join intervals that overlap or touch.

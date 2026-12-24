@@ -86,7 +86,7 @@ How `android/core` reads the places the contract leaves open.
 - **A laptop is in use** if its last activity is at most 6 minutes old, because the server passes it on every 5.
 - **A one-time window in force** has no next start and isn't finished: `next_at` and `note` are both null, with its `date`.
 - **A `type` or value the phone can't make sense of** is kept as it came and never fires. A rule without an id is left out, and the others count.
-- **A lost lock event**: the phone counts as locked from when the screen went off, if no app came to the front after that.
+- **A lost lock event**: the phone counts as locked from when the screen went off, if no app came to the front within 30 minutes, the longest a phone waits before it locks.
 - **Use in day facts** (sessions, the first 30 minutes) is time with a counted app in front, so an alarm dismissed on ClockIt's own screen isn't use. A day is final at 04:00.
 - **Screen time periods end with the current day, week or month.** 3M is 13 whole weeks, 1Y the last 12 months. Bars for a week or a month show a daily average, so one that has just begun isn't small. A week takes its month label from its Wednesday, as in the design.
 - **Comparisons need days to compare with**: 3 for a day or a week, 7 for a month, 14 for 3M, 28 for 6M and 1Y.
