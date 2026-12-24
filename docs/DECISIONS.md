@@ -82,7 +82,7 @@ How `android/core` reads the places the contract leaves open.
 - **Without calendar permission at the moment an event alarm goes off**, it rings on what was known before.
 - **`done`** joins the reasons for staying silent: the date was already dealt with. `needs_use` is one for device intervals, and isn't reported.
 - **Intervals by the clock** first fire one interval after `from`, and at `to` if it fits exactly. Without times, 00:00 counts only if the interval divides the day. Minutes are real minutes when the clocks change.
-- **An interval longer than the time between `from` and `to`** never fires. It is reported as `unsupported`.
+- **An interval longer than the time between `from` and `to`** would never fire, so it is refused. A phone that has one anyway reports `unsupported`.
 - **A laptop is in use** if its last activity is at most 6 minutes old, because the server passes it on every 5.
 - **A one-time window in force** has no next start and isn't finished: `next_at` and `note` are both null, with its `date`.
 - **A `type` or value the phone can't make sense of** is kept as it came and never fires. A rule without an id is left out, and the others count.

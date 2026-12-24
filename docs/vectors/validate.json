@@ -20,5 +20,8 @@
  {"name":"day 32","rule":{"when":{"type":"time","at":"07:00"},"how":{"type":"alarm"},"repeat":{"type":"monthly","day":32}},"ok":false},
  {"name":"interval over midnight","rule":{"when":{"type":"interval","every_min":60,"during":"always","from":"22:00","to":"02:00"},"how":{"type":"notify"},"repeat":{"type":"daily"}},"ok":false},
  {"name":"window that ends the next day","rule":{"when":{"type":"window","from":"23:00","to":"07:00"},"how":{"type":"mute"},"repeat":{"type":"weekdays"}},"ok":true,"normalized":{"when":{"type":"window","from":"23:00","to":"07:00"},"how":{"type":"mute"},"repeat":{"type":"weekdays"}}},
- {"name":"no how","rule":{"when":{"type":"time","at":"07:00"},"how":null,"repeat":{"type":"daily"}},"ok":false}
+ {"name":"no how","rule":{"when":{"type":"time","at":"07:00"},"how":null,"repeat":{"type":"daily"}},"ok":false},
+ {"name":"interval that does not fit between its times","rule":{"when":{"type":"interval","every_min":541,"during":"always","from":"09:00","to":"18:00"},"how":{"type":"notify"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"the same for use of a device","rule":{"when":{"type":"interval","every_min":120,"during":"phone","from":"20:00","to":"21:30"},"how":{"type":"notify"},"repeat":{"type":"daily"}},"ok":false},
+ {"name":"interval that just fits","rule":{"when":{"type":"interval","every_min":540,"during":"always","from":"09:00","to":"18:00"},"how":{"type":"notify"},"repeat":{"type":"daily"}},"ok":true,"normalized":{"when":{"type":"interval","every_min":540,"during":"always","from":"09:00","to":"18:00"},"how":{"type":"notify"},"repeat":{"type":"daily"}}}
 ]

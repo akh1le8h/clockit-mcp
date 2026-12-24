@@ -54,7 +54,7 @@ On Home a waiting rule is a row without a switch, with the subtitle "Waiting for
 | `time` | `at` | at that clock time |
 | `sleep` | `after_min` 60–960, `not_before`, `not_after` | `after_min` after sleep start, held inside the two clock times |
 | `event` | `before_min` 0–720, `not_before` (optional, or `null`) | that long before the first calendar event of the day |
-| `interval` | `every_min` 5–1440, `during` `"always" \| "phone" \| "laptop"`, `from`, `to` (both or neither) | each time that much time has passed |
+| `interval` | `every_min` 5–1440, `during` `"always" \| "phone" \| "laptop"`, `from`, `to` (both or neither, `from` earlier than `to`, and `every_min` must fit between them) | each time that much time has passed |
 | `window` | `from`, `to` | is in force between the two times. `to` ≤ `from` means it ends the next day |
 
 `sleep` defaults: `not_before` `"04:00"`, `not_after` `"12:00"`. `not_before` must be earlier than `not_after`.

@@ -88,6 +88,8 @@ object Validate {
                 (from == null) != (to == null) -> fields.wrong("when.from and when.to go together: give both or neither.")
                 from != null && from >= to!! -> fields.wrong("when.from must be earlier than when.to. For an interval over midnight, make two rules.")
                 every == null || during == null -> null
+                from != null && every > minutes(from, to!!) ->
+                    fields.wrong("when.every_min ($every) must fit between when.from ($from) and when.to ($to), or it never goes off.")
                 else -> When.Interval(every, during, from, to)
             }
         }
@@ -151,6 +153,8 @@ object Validate {
         }
         else -> null
     }
+
+    private fun minutes(from: String, to: String): Int = clockOf(to)!!.toSecondOfDay() / 60 - clockOf(from)!!.toSecondOfDay() / 60
 
     /** One of the three parts, and where to write down what is wrong with it. A null field is the same as a missing one. */
     private class Fields(private val part: String, json: JsonElement?, private val problems: MutableList<String>) {
