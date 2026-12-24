@@ -26,7 +26,7 @@ You need a phone with Android 8 or later, a free [Cloudflare](https://dash.cloud
 
 ### 1. Deploy the server
 
-First think of an **owner password**. It protects everything, so take a long one from a password manager. It needs at least 12 characters, at least 6 of them different. Common passwords, simple sequences and repetitions, and anything containing "clockit" are refused.
+First think of an **owner password**. It protects everything, so take a long one from a password manager. It needs at least 12 characters, at least 6 of them different. Passwords made only of common words like "password" or "welcome", simple sequences and repetitions, and anything containing "clockit" are refused.
 
 Then press the button above. Cloudflare asks you to sign in and connect your GitHub (or GitLab) account, copies the `server` folder into a new repository there, and deploys it. On the way it asks for:
 

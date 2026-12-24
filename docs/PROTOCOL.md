@@ -239,7 +239,7 @@ Calendar titles, app names and the like come from other people. Tool description
 
 ## Sign-in
 
-- The owner password is the Worker secret `OWNER_PASSWORD`. It must be at least 12 characters, have at least 6 different ones, and not be a common password, a simple sequence or repetition, or contain "clockit". If it is missing or weak, **sign-in is off** and `/setup` explains how to set a better one, without saying what's wrong with this one beyond the rules.
+- The owner password is the Worker secret `OWNER_PASSWORD`. It must be at least 12 characters, have at least 6 different ones, and not be made only of common password words ("mysecretpassword", also with digits, symbols or letters swapped for them), a short name with a date or simple numbers, or a simple sequence or repetition, or contain "clockit". If it is missing or weak, **sign-in is off** and `/setup` explains how to set a better one, without saying what's wrong with this one beyond the rules.
 - Compared in constant time. Wrong tries: 5 from one address (IPv6: one /64) lock that address for 15 minutes, doubling up to 24 hours. 30 in an hour from everywhere lock sign-in for 15 minutes. Tokens and paired devices keep working during a lock.
 - Changing the password signs everything out: tokens, codes and setup sessions. Paired devices stay.
 - "Sign out all agents" and "Remove everything" (agents, phone and laptops) are on `/setup` and take effect at once, sockets included.

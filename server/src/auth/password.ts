@@ -5,24 +5,29 @@ import { sha256, same } from "../util.ts";
 export const PASSWORD_RULES = [
   "at least 12 characters",
   "at least 6 different characters",
-  "not a common password",
+  'more than common password words, so not "mysecretpassword" or "welcome2026"',
+  'not just a short name with a date or simple numbers, like "tom-12-05-1990"',
   'not a simple sequence or repetition, like "abcdefabcdef"',
   'without the word "clockit"',
 ];
 
-/** Words that common passwords are built from. "P@ssw0rd2026!" is still "password". */
+/** Words that common passwords are built from. "P@ssw0rd2026!" is still "password", and "mysecretpassword" is three of these. */
 const COMMON = new Set(
   (
-    "password passwords passwort passphrase pass passw mypassword thepassword yourpassword ownerpassword owner secret mysecret topsecret " +
-    "changeme changethis changeit placeholder example examplepassword test testing testpassword admin administrator adminadmin root toor " +
-    "user username guest default login signin letmein letmeinnow welcome welcomehome welcomeback hello helloworld iloveyou iloveyousomuch " +
-    "loveyou lovely sunshine princess monkey dragon football baseball basketball superman batman spiderman starwars pokemon master " +
-    "shadow michael jennifer jordan hunter ashley charlie daniel jessica trustno trustnoone whatever freedom ninja mustang access " +
-    "computer internet samsung google android cloudflare worker workers alarm alarmclock reminder qwerty qwertz azerty qwertyuiop " +
-    "asdfghjkl zxcvbnm qazwsx qazwsxedc nothing blink fuckyou flower cookie cheese summer winter spring autumn january december " +
-    "correcthorsebatterystaple"
+    "password passwords passwort passphrase pass passw word owner secret example placeholder test testing admin administrator root toor " +
+    "user username guest default login signin account access private secure security safe strong change let welcome hello world home back " +
+    "love loves lovely sunshine princess monkey dragon football baseball basketball superman batman spiderman starwars pokemon master " +
+    "shadow michael jennifer jordan hunter ashley charlie daniel jessica trust whatever freedom ninja mustang computer internet samsung " +
+    "google android cloudflare worker workers alarm alarmclock reminder qwerty qwertz azerty qwertyuiop asdfghjkl zxcvbnm qazwsx " +
+    "qazwsxedc nothing blink fuckyou flower cookie cheese summer winter spring autumn correcthorsebatterystaple " +
+    "january february march april may june july august september october november december " +
+    "monday tuesday wednesday thursday friday saturday sunday"
   ).split(" "),
 );
+/** What people put between them, and what is left of "25th". */
+const FILLERS = "a an and for i in is it its me my new no not now of one our so super the this to top very you your st nd rd th abc abcd asdf".split(" ");
+const PIECES = new Set([...COMMON, ...FILLERS]);
+const LONGEST = Math.max(...[...PIECES].map((word) => word.length));
 
 const ROWS = ["abcdefghijklmnopqrstuvwxyz", "01234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm", "qwertzuiop", "azertyuiop", "1qaz2wsx3edc4rfv5tgb6yhn7ujm"];
 
@@ -33,13 +38,28 @@ function follows(a: string, b: string): boolean {
 const unleet = (text: string) =>
   text.replace(/[@4]/g, "a").replace(/3/g, "e").replace(/[1!|]/g, "i").replace(/0/g, "o").replace(/[$5]/g, "s").replace(/7/g, "t");
 
-/** One common word, or two of them stuck together. */
+/** Common words and nothing else. */
 function isCommon(text: string): boolean {
-  if (COMMON.has(text)) return true;
-  for (let at = 1; at < text.length; at++) {
-    if (COMMON.has(text.slice(0, at)) && COMMON.has(text.slice(at))) return true;
+  // A few letters among many digits are fillers only by chance.
+  if (text.length < 5) return COMMON.has(text);
+  /** Whether the text can be cut into common words up to each place. */
+  const upTo = [true];
+  for (let end = 1; end <= text.length; end++) {
+    upTo[end] = false;
+    for (let from = Math.max(0, end - LONGEST); from < end && !upTo[end]; from++) upTo[end] = upTo[from]! && PIECES.has(text.slice(from, end));
   }
-  return false;
+  return upTo[text.length]!;
+}
+
+const repeats = (chars: string[]) => chars.some((_, index) => index > 0 && index <= chars.length / 2 && chars.every((char, at) => char === chars[at % index]));
+
+/** How many of the steps from one character to the next stay the same or go to a neighbour in the alphabet or on the keyboard. */
+const smoothness = (chars: string[]) => chars.slice(1).filter((char, index) => follows(chars[index]!, char)).length / (chars.length - 1);
+
+/** A year or two, perhaps with a day and a month, or a sequence, or a repetition. */
+function isPredictable(digits: string): boolean {
+  const rest = digits.replace(/(19|20)\d\d/g, "");
+  return (rest !== digits && rest.length <= 4) || repeats([...digits]) || smoothness([...digits]) >= 0.7;
 }
 
 export function isStrong(password: string): boolean {
@@ -53,13 +73,11 @@ export function isStrong(password: string): boolean {
   if (forms.some((form) => /c[li]o[ck]+[il]t/.test(form))) return false;
   if (forms.some(isCommon)) return false;
 
-  // The same piece again and again.
-  for (let size = 1; size <= chars.length / 2; size++) {
-    if (chars.every((char, index) => char === chars[index % size])) return false;
-  }
-  // Mostly neighbours in the alphabet or on the keyboard, or the same character.
-  const steps = chars.slice(1).filter((char, index) => follows(chars[index]!, char)).length;
-  return steps / (chars.length - 1) < 0.7;
+  // A short name with a birthday. The digits have to be most of it, or random passwords would be refused too.
+  const digits = lower.replace(/\D/g, "");
+  if ([...letters(lower)].length < 5 && digits.length >= chars.length / 2 && isPredictable(digits)) return false;
+
+  return !repeats(chars) && smoothness(chars) < 0.7;
 }
 
 /** Hashing first makes both sides the same length, so the comparison takes the same time whatever was typed. */
