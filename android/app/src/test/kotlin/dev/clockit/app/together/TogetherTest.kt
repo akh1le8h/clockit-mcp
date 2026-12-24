@@ -304,7 +304,8 @@ class TogetherTest {
             assertEquals("ten hours after the phone was locked", local(at(tomorrow, "05:30")), local(row(sleep)!!.nextAt))
             val laptop = owner.addLaptop("Test laptop")
             val now = System.currentTimeMillis()
-            assertEquals(200, browser.json("/api/activity", dev.clockit.app.data.Store.parse("""{"at":$now,"idle_s":5,"since":${now - 600_000}}"""), laptop).code)
+            // Longer than 15 minutes. The phone was locked at 19:30, and a shorter use after an hour of rest doesn't count.
+            assertEquals(200, browser.json("/api/activity", dev.clockit.app.data.Store.parse("""{"at":$now,"idle_s":5,"since":${now - 1_200_000}}"""), laptop).code)
             val expected = now - 5_000 + 600 * 60_000L
             eventually("moved") { row(sleep)!!.nextAt == expected }
             assertTrue(alarms().any { it.triggerAtMs == expected })
