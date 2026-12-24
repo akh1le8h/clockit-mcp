@@ -16,6 +16,7 @@ import dev.clockit.app.ClockItApplication
 import dev.clockit.app.Log
 import dev.clockit.app.attempt
 import dev.clockit.app.notice.Notifications
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -23,6 +24,8 @@ import kotlinx.coroutines.launch
 /** Keeps the process alive for the socket while the phone is paired. The socket itself is the [Connector]'s. */
 class ConnectionService : Service() {
     private var watching: Job? = null
+    private var leaving: Job? = null
+    private var latest = 0
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) { ClockItApplication.graph(this@ConnectionService).connector.poke() }
     }
@@ -56,14 +59,18 @@ class ConnectionService : Service() {
         if (watching == null) watching = graph.scope.launch {
             graph.connector.connected.drop(1).collect { graph.notifications.updateConnection(it) }
         }
-        graph.scope.launch {
-            if (graph.prefs.account() == null || graph.prefs.rejected()) stopSelf() else graph.connector.start()
+        latest = startId
+        graph.connector.start()
+        // Unpaired, or no longer known to the server: there is nothing to keep open.
+        if (leaving == null) leaving = graph.scope.launch(Dispatchers.Main) {
+            graph.prefs.link.collect { if (it.server == null || it.rejected) stopSelf(latest) }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
         watching?.cancel()
+        leaving?.cancel()
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
         unregisterReceiver(shutdown)
         super.onDestroy()

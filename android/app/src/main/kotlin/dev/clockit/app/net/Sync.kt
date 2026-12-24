@@ -39,6 +39,10 @@ class Sync(
         internal val sent = HashSet<String>()
         internal var armed: ToServer.Armed? = null
         internal var todaySentAt = 0L
+        /** The reading of the calendar this connection has carried. */
+        internal var calendar: Long? = null
+        /** The rules we said we have. */
+        internal var rev: Long? = null
         /** There is more waiting than fitted into one round. It follows when this round is acknowledged. */
         var more = false
             internal set
@@ -47,7 +51,10 @@ class Sync(
             internal set
     }
 
-    suspend fun hello(): String = Wire.encode(ToServer.Hello(appVersion, store.revFor(build), device.zone().id, permissions()))
+    suspend fun hello(session: Session = Session()): String {
+        session.rev = store.rev()
+        return Wire.encode(ToServer.Hello(appVersion, store.revFor(build), device.zone().id, permissions()))
+    }
 
     /** What waits and hasn't been sent on this connection yet, as much as goes into one round. */
     suspend fun waiting(session: Session): List<String> = buildList {
@@ -55,7 +62,7 @@ class Sync(
         var room = ROUND
         for (outgoing in store.dao.outbox()) {
             if (outgoing.opId in session.sent) continue
-            if (room <= 0) {
+            if (room <= 0 || size >= ROUND_MESSAGES) {
                 session.more = true
                 break
             }
@@ -64,9 +71,9 @@ class Sync(
             room -= text?.length ?: 0
             session.sent += outgoing.opId
         }
-        prefs.calendarWaits()?.let { at ->
+        prefs.calendarWaits()?.takeIf { it != session.calendar }?.let { at ->
             add(calendarMessage(at))
-            prefs.setCalendarWaits(null)
+            session.calendar = at
         }
         val now = device.now()
         if (now - session.todaySentAt >= TODAY_EVERY) {
@@ -88,7 +95,7 @@ class Sync(
     }
 
     private fun calendarMessage(reading: PhoneCalendar.Reading): String =
-        Wire.encode(ToServer.Calendar(reading.at, reading.from, reading.to, reading.events.map(::shortened)))
+        Wire.encode(ToServer.Calendar(reading.at, reading.from, reading.to, reading.events.take(MOST_EVENTS).map(::shortened)))
 
     private fun shortened(event: CalendarEvent) = event.copy(title = event.title.take(200), calendar = event.calendar?.take(100))
 
@@ -101,7 +108,7 @@ class Sync(
             attempt("A message from the server") {
                 when (message) {
                     is ToPhone.Welcome -> session.greeted = true
-                    is ToPhone.Rules -> {
+                    is ToPhone.Rules -> if (outrun(message.rev, session)) Log.i("Newer rules are here already") else {
                         arrived += store.replaceRules(message.rev, message.rules, build)
                         rearm = true
                     }
@@ -132,12 +139,22 @@ class Sync(
             }
         }
         if (rearm) attempt("Setting the alarms after a change") { scheduler.rearm(arrived) }
-        if (session.greeted && messages.isNotEmpty()) heard()
+        if (session.greeted && messages.isNotEmpty()) heard(session)
         return replies
     }
 
-    /** A sign of life from the server. */
-    suspend fun heard() = prefs.synced(device.now())
+    /** The socket and `/api/sync` may be answered at the same time, and the older list may be the last to arrive. */
+    private suspend fun outrun(rev: Long, session: Session): Boolean {
+        val ours = store.rev()
+        // Unless it's the answer to our hello: then the server has started over.
+        return session.rev != null && ours != session.rev && rev < ours
+    }
+
+    /** A sign of life from the server. What was sent before it has arrived. */
+    suspend fun heard(session: Session) {
+        prefs.synced(device.now())
+        if (session.calendar != null && prefs.calendarWaits() == session.calendar) prefs.setCalendarWaits(null)
+    }
 
     private suspend fun routine(date: String, routine: Routine?) {
         if (routine == null) history.dao().deleteRoutine(date)
@@ -161,6 +178,10 @@ class Sync(
     companion object {
         /** Characters. The server takes at most 1 MB at once. After a long time offline there can be more. */
         private const val ROUND = 250_000
+        /** The server takes no more. */
+        private const val MOST_EVENTS = 1000
+        /** The server takes at most 1000 messages at once. */
+        private const val ROUND_MESSAGES = 900
         private const val TODAY_EVERY = 15 * 60_000L
         internal val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 

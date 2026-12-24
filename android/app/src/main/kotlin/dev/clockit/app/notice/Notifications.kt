@@ -172,7 +172,7 @@ class Notifications(private val context: Context) : Notices {
 
     private fun problem(title: String, text: String) = builder(CH_PROBLEMS)
         .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
-        .setAutoCancel(true).setContentIntent(MainActivity.pending(context)).build()
+        .setAutoCancel(true).setOnlyAlertOnce(true).setContentIntent(MainActivity.pending(context)).build()
 
     // Summaries
 

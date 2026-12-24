@@ -187,6 +187,9 @@ class ConnectorTest {
         line.socket!!.close(4426, "too old")
         eventually("told") { tooOld == 1 }
         assertFalse(prefs.rejected())
+        server.enqueue(MockResponse.Builder().code(426).build())
+        assertFalse(connector.syncOnce())
+        assertEquals("not again and again", 1, tooOld)
     }
 
     @Test fun `the calendar is read when the server asks`() = runBlocking {
@@ -275,6 +278,50 @@ class ConnectorTest {
         assertTrue(connector.syncOnce())
         assertTrue(phone.store.dao.outbox().isEmpty())
         assertEquals("six days in a round", 5, server.requestCount)
+    }
+
+    @Test fun `what piled up offline goes out in portions`() = runBlocking {
+        repeat(1000) { phone.store.queueFired("a", it.toLong(), "2026-12-14", "notified") }
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                val heard = Store.parse(request.body!!.utf8()).getValue("messages").jsonArray.map { it.jsonObject }
+                if (heard.size > 1000) return MockResponse.Builder().code(400).build()
+                val acks = heard.filter { type(it) == "fired" }.map { """{"type":"ack","op_id":"${it.text("id")}","ok":true}""" }
+                return MockResponse.Builder().code(200).body((listOf(WELCOME) + acks).joinToString(",", """{"messages":[""", "]}")).build()
+            }
+        }
+        assertTrue(connector.syncOnce())
+        assertTrue(phone.store.dao.outbox().isEmpty())
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun `a reading of the calendar waits until it has arrived`() = runBlocking {
+        prefs.setCalendarWaits(5)
+        server.enqueue(MockResponse.Builder().code(500).build())
+        assertFalse(connector.syncOnce())
+        posted()
+        assertEquals(5L, prefs.calendarWaits())
+        answer(WELCOME)
+        assertTrue(connector.syncOnce())
+        assertTrue(posted().any { type(it) == "calendar" })
+        assertNull(prefs.calendarWaits())
+    }
+
+    @Test fun `an older list that arrives last is passed over`() = runBlocking {
+        phone.store.replaceRules(7, listOf(alarm("a")))
+        val slow = Sync.Session()
+        sync.hello(slow)
+        val quick = Sync.Session()
+        sync.hello(quick)
+        sync.receive(listOf(Wire.decode(rules(9, "a", version = 3))), quick)
+        sync.receive(listOf(Wire.decode(rules(8, "a", version = 2))), slow)
+        assertEquals(9L, phone.store.rev())
+        assertEquals(3, phone.store.rules()[0].version)
+        // A server that has started over counts from the beginning.
+        val anew = Sync.Session()
+        sync.hello(anew)
+        sync.receive(listOf(Wire.decode(rules(1))), anew)
+        assertEquals(1L, phone.store.rev())
     }
 
     @Test fun `a failed round changes nothing`() = runBlocking {

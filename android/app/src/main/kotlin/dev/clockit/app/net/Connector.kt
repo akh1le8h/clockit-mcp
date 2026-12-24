@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,6 +50,8 @@ class Connector(
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val checks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val http = Mutex()
+    /** The owner has been told to update the app. Not again every few minutes. */
+    @Volatile private var saidTooOld = false
 
     /** Connects and stays connected until [stop], or until the server no longer knows this phone. */
     @Synchronized
@@ -82,8 +85,14 @@ class Connector(
 
     private suspend fun loop() {
         while (true) {
-            val account = if (prefs.rejected()) null else prefs.account()
-            if (account == null) return
+            val link = prefs.link.first()
+            if (link.server == null || link.rejected) return
+            val account = prefs.account()
+            if (account == null) {
+                // Android's Keystore doesn't answer now and then.
+                withTimeoutOrNull(backoff.next()) { wake.receive() }
+                continue
+            }
             val session = Sync.Session()
             val end = try {
                 hold(account, session)
@@ -95,15 +104,23 @@ class Connector(
             } finally {
                 _connected.value = false
             }
-            if (session.greeted) backoff.reset()
+            if (session.greeted) {
+                backoff.reset()
+                saidTooOld = false
+            }
             when (end) {
                 End.REJECTED -> return prefs.setRejected()
-                End.TOO_OLD -> onTooOld()
+                End.TOO_OLD -> tooOld()
                 End.LOST -> Unit
             }
             val pause = if (end == End.TOO_OLD) 300_000L else backoff.next()
             withTimeoutOrNull(pause) { wake.receive() }
         }
+    }
+
+    private fun tooOld() {
+        if (!saidTooOld) onTooOld()
+        saidTooOld = true
     }
 
     private sealed interface Event {
@@ -136,8 +153,8 @@ class Connector(
                 var due = 0
                 for (event in batch) {
                     when (event) {
-                        Event.Open -> socket.send(sync.hello())
-                        is Event.Text -> if (event.text == "pong") { pongs = pings; sync.heard() } else messages += Wire.decode(event.text)
+                        Event.Open -> socket.send(sync.hello(session))
+                        is Event.Text -> if (event.text == "pong") { pongs = pings; sync.heard(session) } else messages += Wire.decode(event.text)
                         Event.Changed -> Unit
                         Event.Ping -> if (session.greeted && pongs == pings) {
                             val ping = ++pings
@@ -194,7 +211,7 @@ class Connector(
             val messages = extra + sync.waiting(session)
             if (round > 0 && messages.isEmpty()) return@withLock true
             val answer = try {
-                post(account, listOf(sync.hello()) + messages)
+                post(account, listOf(sync.hello(session)) + messages)
             } catch (e: IOException) {
                 Log.i("No answer to a sync: ${e.javaClass.simpleName}")
                 return@withLock false
@@ -202,7 +219,7 @@ class Connector(
             when (answer.code) {
                 200 -> extra = sync.receive(decode(answer.body), session)
                 401 -> { prefs.setRejected(); return@withLock false }
-                426 -> { onTooOld(); return@withLock false }
+                426 -> { tooOld(); return@withLock false }
                 else -> { Log.w("Sync failed: ${answer.code}"); return@withLock false }
             }
             if (round > 0 && !session.more) return@withLock session.greeted
