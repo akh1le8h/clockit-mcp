@@ -158,6 +158,16 @@ What the phone measured on one day. The phone sends today's at most every 15 min
 
 **Two kinds of day.** Screen time, hours and apps run from midnight to midnight. Unlocks, first unlock and last lock run from 04:00 to 04:00, so locking the phone at 00:41 belongs to the evening before. ClockIt itself, the launcher and the lock screen aren't counted. Apps under one minute a day are added up as `"pkg": "other"`.
 
+## How long things are kept
+
+| What | Kept |
+|---|---|
+| Day facts, routines and their corrections, daily laptop totals | 365 days |
+| Calendar events | the phone's last reading only. Each reading replaces it, and turning the permission off empties it |
+| `fired` reports | 30 days |
+| Laptop intervals | 48 hours |
+| Op ids | 14 days |
+
 ## Routine
 
 The agent sorts a day. The phone never guesses.
@@ -193,7 +203,9 @@ The script posts once a minute while the laptop is in use, and nothing while it'
 
 `POST /api/activity { "at": 1797…, "idle_s": 12, "since": 1797… }`
 
-`since` is the last successful post, used to fill in beats that failed (at most 10 minutes). The laptop was in use at `at - idle_s`. The server joins beats less than 3 minutes apart into one interval, keeps 48 hours for sleep rules and a daily total for a year, and trusts its own clock: `at` more than 2 minutes off is replaced by the time of arrival. It passes changes on to the phone when an interval begins and then at most every 5 minutes.
+The laptop was last in use at `at - idle_s`. `since` is optional: the start of a stretch of continuous use that hasn't been delivered yet, because beats failed. The server then counts `[since, at - idle_s]`, at most 12 hours of it. Without `since` it counts the one moment. The script leaves `since` out on the first beat after a break, so a break is never counted as use. If beats failed and the laptop goes idle in the meantime, the script goes on trying to deliver that stretch while idle, with a growing `idle_s`. Otherwise the last use of the evening, and with it the sleep start, would be lost.
+
+The server joins beats less than 3 minutes apart into one interval, keeps 48 hours for sleep rules and a daily total for a year, and trusts its own clock: if `at` is more than 2 minutes off, `at` and `since` are shifted by the difference. It passes changes on to the phone when an interval begins and then at most every 5 minutes.
 
 Nothing about what is on the screen is read or sent.
 
