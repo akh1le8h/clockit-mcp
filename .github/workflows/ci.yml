@@ -102,3 +102,45 @@ jobs:
                   for x in list(c.findall('failure')) + list(c.findall('error')):
                       print('FAILED', c.get('classname'), c.get('name')); print((x.text or '')[:2500])
           PY
+
+  # The app against the real server: pairing, rules, days, routines and everything else that crosses the line.
+  together:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: server
+        run: npm ci
+      # Before the server starts, so that nothing waits for the compiler.
+      - working-directory: android
+        run: ./gradlew :app:compileDebugUnitTestKotlin --console=plain
+      - name: The app and the server
+        env:
+          CLOCKIT_SERVER: http://localhost:8787
+        run: |
+          # Made here, used here, never shown.
+          CLOCKIT_OWNER_PASSWORD=$(openssl rand -base64 24)
+          export CLOCKIT_OWNER_PASSWORD
+          (umask 077; printf 'OWNER_PASSWORD="%s"\n' "$CLOCKIT_OWNER_PASSWORD" > server/.dev.vars)
+          (cd server && npx wrangler dev --ip localhost --port 8787 > "$RUNNER_TEMP/server.log" 2>&1) &
+          for _ in $(seq 60); do curl -sf "$CLOCKIT_SERVER/health" > /dev/null && break; sleep 1; done
+          curl -sf "$CLOCKIT_SERVER/health" > /dev/null || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+          cd android && ./gradlew :app:testDebugUnitTest --tests '*TogetherTest' --rerun --console=plain
+      - name: What fits and what doesn't
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as E
+          ran = 0
+          for f in glob.glob('android/app/build/test-results/**/*TogetherTest.xml', recursive=True):
+              root = E.parse(f).getroot()
+              for line in (root.findtext('system-out') or '').splitlines():
+                  if line.startswith(('fits: ', "DOESN'T FIT: ")): print(line); ran += 1
+              for x in root.iter('failure'): print((x.text or '')[:3000])
+          assert ran, 'The test was skipped'
+          PY

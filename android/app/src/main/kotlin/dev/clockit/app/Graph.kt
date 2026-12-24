@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
  * Puts the parts together. What ringing needs is made at once and works before the first unlock. Everything lazy below
  * needs the storage that opens with the first unlock, so nothing on the way to a ringing alarm may touch it.
  */
-class Graph(private val context: Context, val device: Device) {
+class Graph(private val context: Context, val device: Device, seal: () -> KeySeal) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e("Something failed in the background", e) })
     val notifications = Notifications(context)
     val notices get() = notifications
@@ -65,7 +65,7 @@ class Graph(private val context: Context, val device: Device) {
             corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         ) { context.preferencesDataStoreFile("settings") }
-        Prefs(file, KeySeal())
+        Prefs(file, seal())
     }
     val permissions by lazy { Permissions(context, usage) }
     val calendar by lazy { PhoneCalendar(context, history, store, device) }

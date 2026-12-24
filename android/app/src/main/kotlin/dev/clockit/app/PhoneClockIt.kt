@@ -234,6 +234,8 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
             if (before != null && before != account.server) forgetServer(keepRules = false)
             graph.prefs.pair(account)
             store.setPaired()
+            // A new server knows nothing yet. Days from before the pairing count as well.
+            if (before != account.server) store.transaction { graph.history.dao().finalDays().forEach { store.queueDay(it) } }
             attempt("Reading the calendar") { graph.readCalendar() }
             graph.connect()
             graph.connector.start()

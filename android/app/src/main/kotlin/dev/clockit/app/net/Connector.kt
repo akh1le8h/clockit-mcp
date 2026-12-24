@@ -187,9 +187,10 @@ class Connector(
         if (prefs.rejected()) return@withLock false
         val account = prefs.account() ?: return@withLock false
         val session = Sync.Session()
-        // Hello and what waits. If the answer changes something, or asks for something, a second round tells the server.
+        // Hello and what waits. If the answer changes something or asks for something, or not everything fitted in,
+        // another round follows.
         var extra = emptyList<String>()
-        repeat(2) { round ->
+        repeat(ROUNDS) { round ->
             val messages = extra + sync.waiting(session)
             if (round > 0 && messages.isEmpty()) return@withLock true
             val answer = try {
@@ -204,6 +205,7 @@ class Connector(
                 426 -> { onTooOld(); return@withLock false }
                 else -> { Log.w("Sync failed: ${answer.code}"); return@withLock false }
             }
+            if (round > 0 && !session.more) return@withLock session.greeted
         }
         session.greeted
     }
@@ -219,5 +221,10 @@ class Connector(
     } catch (e: Exception) {
         Log.w("An answer that isn't ours", e)
         emptyList()
+    }
+
+    private companion object {
+        /** More than a year of days fits in. */
+        const val ROUNDS = 60
     }
 }

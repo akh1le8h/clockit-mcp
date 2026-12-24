@@ -39,6 +39,9 @@ class Sync(
         internal val sent = HashSet<String>()
         internal var armed: ToServer.Armed? = null
         internal var todaySentAt = 0L
+        /** There is more waiting than fitted into one round. It follows when this round is acknowledged. */
+        var more = false
+            internal set
         /** The server has answered our hello. */
         var greeted = false
             internal set
@@ -46,12 +49,19 @@ class Sync(
 
     suspend fun hello(): String = Wire.encode(ToServer.Hello(appVersion, store.revFor(build), device.zone().id, permissions()))
 
-    /** Everything that waits and hasn't been sent on this connection yet. */
+    /** What waits and hasn't been sent on this connection yet, as much as goes into one round. */
     suspend fun waiting(session: Session): List<String> = buildList {
+        session.more = false
+        var room = ROUND
         for (outgoing in store.dao.outbox()) {
             if (outgoing.opId in session.sent) continue
+            if (room <= 0) {
+                session.more = true
+                break
+            }
             val text = if (outgoing.kind != "day") outgoing.payload else days.day(outgoing.payload)?.let { Wire.encode(ToServer.Day(outgoing.payload, it)) }
             if (text == null) store.dao.deleteOutgoing(outgoing.opId) else add(text)
+            room -= text?.length ?: 0
             session.sent += outgoing.opId
         }
         prefs.calendarWaits()?.let { at ->
@@ -149,6 +159,8 @@ class Sync(
     }
 
     companion object {
+        /** Characters. The server takes at most 1 MB at once. After a long time offline there can be more. */
+        private const val ROUND = 250_000
         private const val TODAY_EVERY = 15 * 60_000L
         internal val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 

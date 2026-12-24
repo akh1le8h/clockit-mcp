@@ -33,6 +33,7 @@ interface HistoryDao {
     @Query("SELECT * FROM days WHERE date BETWEEN :from AND :to") suspend fun days(from: String, to: String): List<DayRecord>
     @Query("SELECT * FROM days WHERE date = :date") suspend fun day(date: String): DayRecord?
     @Query("SELECT max(date) FROM days WHERE final") suspend fun lastFinal(): String?
+    @Query("SELECT date FROM days WHERE final ORDER BY date DESC") suspend fun finalDays(): List<String>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putDay(day: DayRecord)
     @Query("DELETE FROM days WHERE date < :date") suspend fun pruneDays(date: String)
 

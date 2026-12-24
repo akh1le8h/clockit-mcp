@@ -253,6 +253,27 @@ class ConnectorTest {
         assertEquals(at("2026-12-14T07:00"), phone.alarms.rule("b")!!.at)
     }
 
+    @Test fun `after a long time offline, what waits goes out in several rounds`() = runBlocking {
+        val apps = List(300) { DayFacts.AppDay("com.example.app$it", "App number $it", 1_000) }
+        val dates = List(12) { "2026-12-%02d".format(it + 1) }
+        for (date in dates) {
+            history.dao().putDay(dev.clockit.app.data.DayRecord(date, Wire.json.encodeToString(DayFacts.serializer(), DayFacts(final = true, apps = apps)), true))
+            phone.store.queueDay(date)
+        }
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                val body = request.body!!.utf8()
+                if (body.length > 1_000_000) return MockResponse.Builder().code(413).build()
+                val acks = Store.parse(body).getValue("messages").jsonArray.map { it.jsonObject }.filter { type(it) == "day" }
+                    .map { """{"type":"ack","op_id":"day:${it.text("date")}","ok":true}""" }
+                return MockResponse.Builder().code(200).body((listOf(WELCOME) + acks).joinToString(",", """{"messages":[""", "]}")).build()
+            }
+        }
+        assertTrue(connector.syncOnce())
+        assertTrue(phone.store.dao.outbox().isEmpty())
+        assertTrue(server.requestCount > 2)
+    }
+
     @Test fun `a failed round changes nothing`() = runBlocking {
         phone.store.replaceRules(7, listOf(alarm("a")))
         server.enqueue(MockResponse.Builder().code(500).build())
