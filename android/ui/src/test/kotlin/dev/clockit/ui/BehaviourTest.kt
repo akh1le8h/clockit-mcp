@@ -301,7 +301,7 @@ class BehaviourTest {
         fake.connection.value = Connection()
         fake.rules.value = emptyList()
         with(harness) {
-            app(fake, start = null)
+            app(fake, start = null, height = 2000)
             tap("Look around first")
             assertShown("Alarms and rules")
             assertShown("Not paired")
@@ -334,7 +334,7 @@ class BehaviourTest {
     @Test fun `the first time, the app opens on the welcome page`() {
         val fake = FakeClockIt()
         fake.connection.value = Connection()
-        harness.app(fake, start = null)
+        harness.app(fake, start = null, height = 2000)
         assertShown("Get started")
         assertGone("Alarms and rules")
     }
@@ -343,7 +343,7 @@ class BehaviourTest {
         val fake = FakeClockIt()
         fake.connection.value = Connection()
         fake.welcomed.value = true
-        harness.app(fake, start = null)
+        harness.app(fake, start = null, height = 2000)
         assertShown("Alarms and rules")
         assertGone("Get started")
     }

@@ -461,6 +461,8 @@ describe("retention", () => {
       inHub((hub) => Object.fromEntries(["days", "routines", "laptop_days", "laptop_use", "ops", "fired", "tokens", "clients", "sessions", "rules"].map((table) => [table, hub.db.row<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)!.n])));
     const run = async (after: number) => {
       travelTo(NOW + after);
+      // The test's days lie in the past, so the runtime may set off the alarm itself. Out of its reach, only the test does.
+      await inHub((_, state) => state.storage.setAlarm(Date.now() + 3650 * DAY));
       expect(await runDurableObjectAlarm(env.HUB.getByName("owner"))).toBe(true);
       return count();
     };
