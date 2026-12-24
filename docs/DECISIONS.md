@@ -33,6 +33,10 @@ Choices made while building, so nobody has to guess why. Newest at the bottom of
 - **"Remove everything" removes access, not data.** Rules and history stay for the next phone. Deleting the Worker deletes them.
 - **The agent waits for a fresh reading.** `get_calendar`, `get_day` and `get_screen_time` ask a connected phone first, for up to 3 seconds.
 - **Laptop news goes to the phone 1.5 seconds after the last beat**, so that a hundred late ones arrive as one message.
+- **A late report doesn't undo a newer change.** A one-time rule changed after it rang stays on, and a skip set after the phone forgot an older one stays (the op is refused as `outdated`).
+- **Taking back the skip of a one-time rule turns it on again**, because skipping its only day had turned it off.
+- **A phone was last there when it last said something or sent a ping**, not when its connection was found to be closed. Otherwise routines sent into a dead connection would be lost.
+- **A next time that has passed isn't shown to the agent as the next time.** The phone reported it before it went offline, so the answer says that the next one isn't known.
 
 ## Behaviour
 

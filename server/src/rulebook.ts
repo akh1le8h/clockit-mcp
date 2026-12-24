@@ -43,13 +43,23 @@ export class Rulebook {
     const differs = (key: keyof Rule) => JSON.stringify(rule[key]) !== JSON.stringify(next[key]);
     if (fields.skip_date === undefined && (differs("when") || differs("repeat"))) next.skip_date = null;
     if (!(Object.keys(next) as (keyof Rule)[]).some(differs)) return rule;
+    if (next.skip_date !== rule.skip_date) {
+      if (next.skip_date) this.#db.set(`skip:${id}`, clock.now());
+      else this.#db.delete(`skip:${id}`);
+    }
     return this.#store({ ...next, version: rule.version + 1, updated_at: clock.now() });
+  }
+
+  /** When its skip was set, or null when it has none. */
+  skippedAt(id: string): number | null {
+    return this.#db.get<number>(`skip:${id}`) ?? null;
   }
 
   remove(id: string): Rule {
     const rule = this.find(id);
     if (!rule) throw new Problem("gone", "That rule was deleted.", 404);
     this.#db.run("DELETE FROM rules WHERE id = ?", id);
+    if (rule.skip_date) this.#db.delete(`skip:${id}`);
     this.#db.set("rev", this.rev + 1);
     return rule;
   }

@@ -166,7 +166,9 @@ function handle(hub: Hub, message: Record<string, unknown>, acks: Message[]): vo
         const rule = hub.rules.find(rule_id);
         const repeats = rule?.how?.type === "notify" && rule.how.again_every_min !== undefined;
         const over = ["dismissed", "missed", "suppressed"].includes(result) || (result === "notified" && !repeats);
-        if (over && rule?.repeat.type === "once" && rule.repeat.date === date) hub.rules.change(rule_id, { enabled: false });
+        // A report can arrive late. If the rule was changed since, it isn't about this version: the phone says "finished" if that is over too.
+        const current = rule !== undefined && rule.updated_at <= at;
+        if (over && current && rule.repeat.type === "once" && rule.repeat.date === date) hub.rules.change(rule_id, { enabled: false });
       });
       return;
     }
@@ -225,6 +227,11 @@ function op(hub: Hub, message: Record<string, unknown>): void {
     case "rule.skip": {
       const date = data.skip_date ?? null;
       if (date !== null && !isDate(date)) throw new Problem("invalid", "skip_date must be a date or null.");
+      // The phone forgets a skip once its day is over. If it was offline then, this may arrive after a newer skip, which stays.
+      // It has to be refused: the phone lays an op that was accepted over the rules it has just been sent.
+      if (date === null && typeof message.at === "number" && message.at < (hub.rules.skippedAt(id()) ?? 0)) {
+        throw new Problem("outdated", "Another day has been skipped since.");
+      }
       hub.rules.change(id(), { skip_date: date });
       return;
     }

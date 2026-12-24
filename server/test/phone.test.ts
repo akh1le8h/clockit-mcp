@@ -140,6 +140,33 @@ describe.each([
     ]);
     await inHub((hub) => expect(hub.rules.all().map((rule) => [rule.title, rule.enabled])).toEqual(expect.arrayContaining([["A", true], ["B", false], ["C", false]])));
   });
+
+  it("leaves a one-time rule on that was moved after it rang, when the report arrives late", async () => {
+    const { key } = await pairPhone();
+    await sync(key, []);
+    const { access_token } = await agent();
+    const once = { title: "A", how: { type: "alarm" }, repeat: { type: "once", date: "2026-12-14" } };
+    const { id } = (await use(access_token, "create_rule", { ...once, when: { type: "time", at: "10:10" } })).data.rule;
+    travel(30 * MINUTE);
+    await use(access_token, "update_rule", { id, when: { type: "time", at: "18:00" } });
+    await sync(key, [{ type: "fired", id: "f_1", rule_id: id, at: NOW + 11 * MINUTE, date: "2026-12-14", result: "dismissed", reason: null }]);
+    await inHub((hub) => expect(hub.rules.find(id)).toMatchObject({ enabled: true, version: 2 }));
+    await sync(key, [{ type: "fired", id: "f_2", rule_id: id, at: at("2026-12-14T18:01"), date: "2026-12-14", result: "dismissed", reason: null }]);
+    await inHub((hub) => expect(hub.rules.find(id)!.enabled).toBe(false));
+  });
+
+  it("keeps a newer skip when the phone forgets the last one late", async () => {
+    const { key } = await pairPhone();
+    await sync(key, [op("rule.create", { id: "r_1", prompt: "x", repeat: { type: "daily" } }), op("rule.skip", { id: "r_1", skip_date: "2026-12-14" })]);
+    travel(DAY);
+    const forgotten = { ...op("rule.skip", { id: "r_1", skip_date: null }, "o_forget"), at: NOW + DAY - HOUR };
+    await inHub((hub) => void hub.rules.change("r_1", { skip_date: "2026-12-15" }));
+    expect(await sync(key, [forgotten])).toContainEqual(expect.objectContaining({ type: "ack", op_id: "o_forget", ok: false, error: "outdated" }));
+    await inHub((hub) => expect(hub.rules.find("r_1")!.skip_date).toBe("2026-12-15"));
+    // The owner can still take it back.
+    await sync(key, [{ ...op("rule.skip", { id: "r_1", skip_date: null }, "o_back"), at: NOW + DAY + MINUTE }]);
+    await inHub((hub) => expect([hub.rules.find("r_1")!.skip_date, hub.rules.skippedAt("r_1")]).toEqual([null, null]));
+  });
 });
 
 describe("hello", () => {
