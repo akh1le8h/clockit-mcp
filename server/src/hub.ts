@@ -97,6 +97,8 @@ export class Hub extends DurableObject<Env> {
         return json({ ok: true });
       }
       case "/api/pair":
+        // A changed password also ends the pairing that was going on.
+        await this.password.ready(this);
         return pair(this, request, origin);
       case "/.well-known/oauth-protected-resource":
       case "/.well-known/oauth-protected-resource/mcp":

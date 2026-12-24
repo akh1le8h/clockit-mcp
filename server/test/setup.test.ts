@@ -131,6 +131,12 @@ describe("the owner password", () => {
     expect((await sync(key, []))[0]!.type).toBe("welcome");
   });
 
+  it("ends a pairing that was going on when it changes", async () => {
+    const { code } = await pairingOf(await get("/setup", { cookie: await session() }));
+    await setPassword("something else entirely 42");
+    expect((await pair({ code })).status).toBe(403);
+  });
+
   it("notices the change also after the object was restarted, and nothing changes without one", async () => {
     const { access_token } = await agent();
     await evictDurableObject(env.HUB.getByName("owner"));

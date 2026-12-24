@@ -45,7 +45,11 @@ export class PasswordWatch {
     const print = await fingerprint(password, salt);
     db.set("password", { salt, print });
     db.delete("form_key");
-    if (last) signOutAgents(hub);
+    if (last) {
+      signOutAgents(hub);
+      // Whoever knew the old password may have opened it.
+      db.delete("pairing");
+    }
     db.run("DELETE FROM sessions");
   }
 }
