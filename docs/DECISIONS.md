@@ -68,6 +68,8 @@ How `android/app` reads the places the contract leaves open.
 - **A one-time rule that is over** is reported as `finished`, and the server turns it off. The app shows it as off right away. It doesn't send an op for it, because one that arrives late could turn off a rule the agent has set again.
 - **A jump of the time zone over an alarm isn't noted as done.** The zone may jump back at a border, and then the alarm is ahead again and rings.
 - **The alarm sound begins when the ringing service is in the foreground**, or after 1.5 seconds without it. Android 17 silences sound that begins before, without an error. The vibration starts at once.
+- **Alarms that would only vibrate are named, not made loud.** With the alarm volume at 0, or Do Not Disturb blocking alarms, Home and the agent say so. The app doesn't change the owner's volume. Before Android 11 the rules of Do Not Disturb can't be read, so there the volume, which it turns to 0, has to tell.
+- **Reminders turned off in Android's settings** are only told to the agent. The owner did that on purpose.
 - **An alarm moved to a later time on a day on which it already rang** rings again that day. Sleep and event rules don't: one wake a day.
 - **A one-time rule that arrives after its time** is reported as `missed` with the reason `too_late`, and a sync problem says so.
 - **Two alarms that ring together** use the shorter snooze and the longer ringing time.
@@ -100,6 +102,7 @@ How `android/core` reads the places the contract leaves open.
 - **A laptop is in use** if its last activity is at most 6 minutes old, because the server passes it on every 5.
 - **A one-time window in force** has no next start and isn't finished: `next_at` and `note` are both null, with its `date`.
 - **A `type` or value the phone can't make sense of** is kept as it came and never fires. A rule without an id is left out, and the others count.
+- **Activity ends when the screen goes off**, not when the phone locks, which may be half an hour later. Unlock counts, first unlock and last lock still go by the lock, and so does a reminder "until you lock your phone".
 - **A lost lock event**: the phone counts as locked from when the screen went off, if no app came to the front within 30 minutes, the longest a phone waits before it locks.
 - **Use in day facts** (sessions, the first 30 minutes) is time with a counted app in front, so an alarm dismissed on ClockIt's own screen isn't use. A day is final at 04:00.
 - **Screen time periods end with the current day, week or month.** 3M is 13 whole weeks, 1Y the last 12 months. Bars for a week or a month show a daily average, so one that has just begun isn't small. A week takes its month label from its Wednesday, as in the design.

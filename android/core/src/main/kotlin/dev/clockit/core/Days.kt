@@ -17,10 +17,13 @@ object Days {
     private val EARLY = LocalTime.of(4, 0)
 
     /**
-     * Unlock to lock. Closes intervals at shutdown, and at screen off when no lock event follows. Without a lock screen,
-     * from the screen going on with an app in front to the screen going off.
+     * From unlock to the screen going off, and on again from the screen coming back on with an app in front, as long as
+     * it hasn't locked. Without a lock screen, from the screen going on with an app in front to the screen going off.
      */
-    fun activity(events: List<UsageEvent>, now: Long): List<Interval> = stays(ordered(events, now), now).map { Interval(it.from, it.to) }
+    fun activity(events: List<UsageEvent>, now: Long): List<Interval> = stays(ordered(events, now), now).flatMap { it.lit }
+
+    /** Whether the phone was locked at some time after [since], even if it is unlocked again. */
+    fun lockedSince(since: Long, events: List<UsageEvent>, now: Long): Boolean = stays(ordered(events, now), now).any { !it.open && it.to > since }
 
     /**
      * Facts for [date] (docs/PROTOCOL.md, Day facts). [events] should reach from a day before to 04:00 the day after.
@@ -72,9 +75,10 @@ object Days {
 
     /**
      * [counted] is false when the phone was already in use at the first event, so nobody saw it being unlocked.
-     * An [open] one ends at now for want of a better end.
+     * An [open] one ends at now for want of a better end. [lit] are the parts in which the phone was used: the screen goes
+     * off some time before the phone locks, and may come on again before it does.
      */
-    private class Stay(val from: Long, val to: Long, val counted: Boolean, val open: Boolean = false)
+    private class Stay(val from: Long, val to: Long, val counted: Boolean, val lit: List<Interval>, val open: Boolean = false)
 
     /** The longest a phone waits before it locks. Dark for longer without a lock event means there is no lock screen. */
     private const val LOCK_DELAY = 30 * MINUTE
@@ -98,6 +102,9 @@ object Days {
         var on: Long? = null
         /** When the screen went off. Only the end if no lock follows, and nothing is used before. */
         var off: Long? = null
+        /** Since when it has been used without the screen going off, and the parts before. */
+        var bright: Long? = null
+        var lit = ArrayList<Interval>()
         /** The last app that came to the front in the dark. */
         var inTheDark: Long? = null
         var seenDark = false
@@ -106,9 +113,16 @@ object Days {
         fun open(at: Long, count: Boolean) {
             since = at
             counted = count
+            bright = at
+        }
+        fun dim(at: Long) {
+            bright?.let { lit += Interval(it, at) }
+            bright = null
         }
         fun close(at: Long) {
-            since?.let { stays += Stay(it, at, counted) }
+            dim(at)
+            since?.let { stays += Stay(it, at, counted, lit) }
+            lit = ArrayList()
             since = null
             off = null
             on = null
@@ -121,6 +135,7 @@ object Days {
             if (since != null && dark != null) {
                 if (from - dark <= LOCK_DELAY) {
                     off = null
+                    bright = from
                 } else {
                     noLockScreen = true
                     close(dark)
@@ -145,7 +160,10 @@ object Days {
                     noLockScreen = false
                 }
                 UsageEvent.Type.SCREEN_OFF -> {
-                    if (noLockScreen) close(at) else if (since != null && off == null) off = at
+                    if (noLockScreen) close(at) else if (since != null && off == null) {
+                        dim(at)
+                        off = at
+                    }
                     screenOn = false
                     seenDark = true
                 }
@@ -175,7 +193,8 @@ object Days {
         }
         since?.let { from ->
             val end = off
-            stays += if (end != null) Stay(from, end, counted) else Stay(from, now, counted, open = true)
+            dim(now)
+            stays += if (end != null) Stay(from, end, counted, lit) else Stay(from, now, counted, lit, open = true)
         }
         return stays
     }

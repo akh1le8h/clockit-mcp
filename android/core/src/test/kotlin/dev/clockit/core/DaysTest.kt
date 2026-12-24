@@ -24,7 +24,7 @@ class DaysTest {
     // Activity
 
     @Test fun unlockToLock() {
-        assertEquals(uses("13T21:00 13T23:12"), activity("14T07:00", "13T20:59 SCREEN_ON", "13T21:00 UNLOCK", "13T23:11 SCREEN_OFF", "13T23:12 LOCK"))
+        assertEquals("until the screen goes off", uses("13T21:00 13T23:11"), activity("14T07:00", "13T20:59 SCREEN_ON", "13T21:00 UNLOCK", "13T23:11 SCREEN_OFF", "13T23:12 LOCK"))
         assertEquals("the screen lights up without an unlock", uses("13T21:00 13T23:12"),
             activity("14T07:00", "13T21:00 UNLOCK", "13T23:12 LOCK", "14T03:00 SCREEN_ON", "14T03:01 SCREEN_OFF"))
         assertEquals("nothing", uses(), activity("14T07:00"))
@@ -35,7 +35,7 @@ class DaysTest {
         assertEquals(uses("13T21:00 13T23:20"), activity("13T23:20", "13T21:00 UNLOCK"))
         assertEquals("what comes after now isn't known", uses("13T21:00 13T23:20"), activity("13T23:20", "13T21:00 UNLOCK", "13T23:30 LOCK"))
         assertEquals("screen off, no lock yet", uses("13T21:00 13T23:10"), activity("13T23:20", "13T21:00 UNLOCK", "13T23:10 SCREEN_OFF"))
-        assertEquals("on again before it locked", uses("13T21:00 13T23:20"),
+        assertEquals("on again before it locked", uses("13T21:00 13T23:10", "13T23:11 13T23:20"),
             activity("13T23:20", "13T21:00 UNLOCK", "13T23:10 SCREEN_OFF", "13T23:11 SCREEN_ON", "13T23:11 APP_FRONT chrome"))
         assertEquals("unlocked since before the first event", uses("13T20:00 13T21:00"), activity("13T23:20", "13T20:00 APP_FRONT chrome", "13T21:00 LOCK"))
     }
@@ -55,6 +55,14 @@ class DaysTest {
             activity("14T07:00", "13T21:00 UNLOCK", "13T21:40 APP_FRONT chrome", "13T22:02 STARTUP", "13T22:05 UNLOCK", "13T23:00 LOCK"))
         assertEquals("off before the shutdown", uses("13T21:00 13T21:40"),
             activity("14T07:00", "13T21:00 UNLOCK", "13T21:40 SCREEN_OFF", "13T22:02 SHUTDOWN", "13T22:03 STARTUP"))
+    }
+
+    @Test fun lockedInBetween() {
+        val lines = events("13T21:00 UNLOCK", "13T21:30 SCREEN_OFF", "13T21:30:03 SCREEN_ON", "13T21:30:03 APP_FRONT chrome", "13T22:00 SCREEN_OFF", "13T22:01 LOCK", "13T22:10 UNLOCK")
+        fun locked(since: String, now: String) = Days.lockedSince(at("2026-12-$since"), lines, at("2026-12-$now"))
+        assertEquals("only dark for a moment", false, locked("13T21:20", "13T21:50"))
+        assertEquals(true, locked("13T21:20", "13T22:20"))
+        assertEquals(false, locked("13T22:15", "13T22:20"))
     }
 
     // Without a lock screen
@@ -113,8 +121,12 @@ class DaysTest {
 
     @Test fun aLockScreenThatWaits() {
         val lines = arrayOf("13T21:00 UNLOCK", "13T22:00 SCREEN_OFF", "13T22:30 SCREEN_ON", "13T22:30 APP_FRONT chrome", "13T22:40 SCREEN_OFF", "13T23:10 LOCK")
-        assertEquals("dark for 30 minutes is still unlock to lock", uses("13T21:00 13T23:10"), activity("14T07:00", *lines))
-        assertEquals(1, facts("14T07:00", *lines).unlocks)
+        assertEquals("dark isn't use", uses("13T21:00 13T22:00", "13T22:30 13T22:40"), activity("14T07:00", *lines))
+        assertEquals("but it was unlocked only once", 1, facts("14T07:00", *lines).unlocks)
+        assertEquals("and locked at the end", at("2026-12-13T23:10"), facts("14T07:00", *lines).lastLock)
+        val notified = arrayOf("13T21:00 UNLOCK", "13T23:00 SCREEN_OFF", "13T23:10 SCREEN_ON", "13T23:11 SCREEN_OFF", "13T23:30 LOCK")
+        assertEquals("a notification lights the screen", uses("13T21:00 13T23:00"), activity("14T07:00", *notified))
+        assertEquals("not locked yet", uses("13T21:00 13T23:00"), activity("13T23:20", *notified))
         assertEquals("locked before the first unlock, whatever was in front", uses("14T07:00 14T07:10"),
             activity("14T08:00", "14T06:30 SCREEN_ON", "14T06:30 APP_FRONT clockit", "14T06:40 SCREEN_OFF", "14T07:00 UNLOCK", "14T07:10 LOCK"))
     }

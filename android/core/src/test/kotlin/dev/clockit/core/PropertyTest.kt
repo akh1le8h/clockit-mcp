@@ -115,6 +115,47 @@ class PropertyTest {
         }
     }
 
+    /** The same for what Android reports: whatever the phone does next, what was read before was never too late. */
+    @Test fun nothingThePhoneDoesMakesTheSleepAlarmEarlier() {
+        val random = Random(8)
+        repeat(5_000) { round ->
+            var at = at("2026-12-13T12:00")
+            val events = ArrayList<UsageEvent>()
+            fun event(type: UsageEvent.Type, wait: Long, pkg: String? = null) { at += wait; events += UsageEvent(at, type, pkg) }
+            repeat(random.nextInt(1, 12)) {
+                event(UsageEvent.Type.SCREEN_ON, 1 + random.nextLong(if (random.nextBoolean()) 20 * MINUTE else 5 * HOUR))
+                event(UsageEvent.Type.UNLOCK, random.nextLong(5 * SECOND))
+                event(UsageEvent.Type.APP_FRONT, random.nextLong(SECOND), "chrome")
+                event(UsageEvent.Type.SCREEN_OFF, random.nextLong(40 * MINUTE))
+                // The lock takes up to half an hour, and the screen may come on before
+                var left = random.nextLong(30 * MINUTE)
+                while (random.nextInt(3) == 0 && left > 2) {
+                    val dark = random.nextLong(1, left)
+                    event(UsageEvent.Type.SCREEN_ON, dark)
+                    val used = random.nextBoolean()
+                    if (used) event(UsageEvent.Type.APP_FRONT, 1, "chrome")
+                    event(UsageEvent.Type.SCREEN_OFF, 1 + random.nextLong(if (used) 20 * MINUTE else 20 * SECOND))
+                    left = if (used) random.nextLong(30 * MINUTE) else (left - dark - 20 * SECOND).coerceAtLeast(1)
+                }
+                event(UsageEvent.Type.LOCK, left)
+            }
+            var before: Long? = null
+            var now = events.first().at
+            while (now < at + HOUR) {
+                val known = events.filter { it.at <= now }
+                val activity = Days.activity(known, now)
+                val start = Engine.sleepStart(now, activity, emptyList())
+                val message = "round $round at ${local(now)}: ${events.map { "${local(it.at)} ${it.type}" }}"
+                if (before != null) assertTrue("$message, ${local(start)} after ${local(before)}", start != null && start >= before)
+                // No longer than the time it was unlocked, and never in the dark
+                val dark = known.lastOrNull { it.type == UsageEvent.Type.SCREEN_OFF || it.type == UsageEvent.Type.SCREEN_ON }?.type == UsageEvent.Type.SCREEN_OFF
+                if (dark && activity.isNotEmpty()) assertTrue(message, activity.last().to <= known.last { it.type == UsageEvent.Type.SCREEN_OFF }.at)
+                before = start
+                now += 1 + random.nextLong(20 * MINUTE)
+            }
+        }
+    }
+
     @Test fun aNightWithoutAServiceWatchingRingsAtTheRightTime() {
         // Arm once in the evening, use the phone afterwards, and only look again when the alarm goes off
         val random = Random(3)

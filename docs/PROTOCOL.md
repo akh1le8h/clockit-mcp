@@ -79,7 +79,8 @@ Reconnect after 1, 2, 4 … up to 300 seconds, with jitter, and at once when the
 
 ```jsonc
 { "type": "hello", "proto": 1, "app": "0.1.0", "rev": 41, "tz": "Asia/Kolkata",
-  "permissions": { "notifications": true, "full_screen": true, "exact_alarms": true, "usage": true, "calendar": false, "battery": false } }
+  "permissions": { "notifications": true, "full_screen": true, "exact_alarms": true, "usage": true, "calendar": false, "battery": false,
+                   "alarm_sound": true, "reminders": true } }
 
 // Something the owner did. op_id makes a resend harmless
 { "type": "op", "op_id": "o_…", "at": 1797…, "op": "rule.create", "data": { "id": "r_…", "prompt": "…", "repeat": {…} } }
@@ -97,6 +98,8 @@ Reconnect after 1, 2, 4 … up to 300 seconds, with jitter, and at once when the
 { "type": "calendar", "read_at": 1797…, "from": "2026-12-07", "to": "2026-12-27",
   "events": [ { "id": "…", "title": "Design review", "start": 1797…, "end": 1797…, "all_day": false, "declined": false, "calendar": "Work" } ] }
 ```
+
+`permissions` is open-ended: the server keeps every name with a yes or no, and one it doesn't get counts as fine. `alarm_sound` is false when alarms would only vibrate right now, because the alarm volume is 0 or Do Not Disturb blocks alarms. `reminders` is false when the owner has turned off the channel for reminders. The phone looks at all of them whenever it sets its alarms, when the app opens and at the nightly chores, and says `hello` again on the same connection when one has changed.
 
 Ops:
 
