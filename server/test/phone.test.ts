@@ -207,6 +207,22 @@ describe("hello", () => {
     expect(types(await sync(key, []))).not.toContain("routine");
   });
 
+  it("brings a routine that was sent into a dead connection", async () => {
+    const { key } = await pairPhone();
+    const phone = await connect(key);
+    phone.send(hello());
+    await phone.next("laptop");
+    travel(HOUR);
+    const { access_token } = await agent();
+    await use(access_token, "save_routine", { date: "2026-12-13", blocks: [{ from: "13:00", to: "14:00", title: "Lunch", kind: "meal" }] });
+    // Only now does anyone notice that the connection is gone.
+    travel(20 * MINUTE);
+    phone.socket.close(1000);
+    await until(() => phone.closed !== null);
+    travel(MINUTE);
+    expect(types(await sync(key, []))).toContain("routine");
+  });
+
   it("closes with 4426 when the app is too old", async () => {
     const { key } = await pairPhone();
     const phone = await connect(key);

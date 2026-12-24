@@ -190,8 +190,11 @@ export class Hub extends DurableObject<Env> {
   }
 
   #left(socket: WebSocket): void {
+    // The phone may have been gone long before anyone noticed, and what was sent in between is lost. So the last time it
+    // was there is its last ping, not now. Its next hello brings what changed since.
     const phone = deviceById(this, (socket.deserializeAttachment() as SocketState).device);
-    if (phone) seen(this, phone);
+    const ping = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0;
+    if (phone && ping > (phone.last_seen ?? 0)) this.db.run("UPDATE devices SET last_seen = ? WHERE id = ?", ping, phone.id);
     try {
       socket.close(1000);
     } catch {
