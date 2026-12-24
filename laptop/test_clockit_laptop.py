@@ -175,6 +175,14 @@ class Beats(unittest.TestCase):
         except laptop.SendError:
             return "error"
 
+    def covered(self):
+        """What the server counts for each beat, in seconds since T0."""
+        return [
+            (round(beat.get("since", used) / 1000 - T0), round(used / 1000 - T0))
+            for beat in self.sent
+            for used in [beat["at"] - beat["idle_s"] * 1000]
+        ]
+
     @staticmethod
     def ms(seconds):
         return int(seconds * 1000)
@@ -184,7 +192,7 @@ class Beats(unittest.TestCase):
         first = self.now
         self.assertEqual(self.sent, [{"at": self.ms(first), "idle_s": 12}])
         self.assertEqual(self.look(0), "sent")
-        self.assertEqual(self.sent[1], {"at": self.ms(self.now), "idle_s": 0, "since": self.ms(first)})
+        self.assertEqual(self.sent[1], {"at": self.ms(self.now), "idle_s": 0, "since": self.ms(first - 12.7)})
 
     def test_only_idle_under_a_minute_counts(self):
         self.assertEqual(self.look(59.9), "sent")
@@ -218,7 +226,7 @@ class Beats(unittest.TestCase):
         self.look(0)
         self.assertEqual(self.sent[-1]["since"], self.ms(first))
 
-    def test_backs_off_and_fills_at_most_ten_minutes(self):
+    def test_backs_off_and_loses_nothing(self):
         self.error = laptop.SendError("no")
         results = [self.look(0) for _ in range(24)]
         tries = [i for i, result in enumerate(results) if result == "error"]
@@ -227,8 +235,89 @@ class Beats(unittest.TestCase):
         self.error = None
         while self.look(0) == "held":
             pass
-        self.assertEqual(self.sent[-1]["since"], self.ms(self.now - 600))
+        self.assertEqual(self.covered(), [(60, round(self.now - T0))])
         self.assertEqual(self.look(0), "sent")  # and back to normal
+
+    def test_at_most_twelve_hours(self):
+        self.error = laptop.SendError("no")
+        for _ in range(13 * 60):
+            self.look(0)
+        self.error = None
+        while self.look(0) == "held":
+            pass
+        self.assertEqual(self.sent[-1]["since"], self.ms(self.now - 12 * 3600))
+
+    def test_offline_then_idle(self):
+        self.look(0)  # delivered, at 60
+        self.error = laptop.SendError("no")
+        self.look(0)
+        self.look(10)  # last use, at 170
+        self.look(70)
+        self.look(None)  # locked
+        self.error = None
+        while self.look(None) == "held":
+            pass
+        self.assertEqual(self.covered(), [(60, 60), (60, 170)])
+        self.assertEqual(self.sent[-1]["idle_s"], round(self.now - T0 - 170))
+        self.assertEqual({self.look(None) for _ in range(60)}, {"idle"})
+        self.assertEqual(len(self.sent), 2)
+        self.assertEqual(self.look(0), "sent")
+        self.assertNotIn("since", self.sent[-1])
+
+    def test_idle_seconds_grow_until_delivered(self):
+        tried = []
+
+        def refuse(body):
+            tried.append(body)
+            raise laptop.SendError("no")
+
+        self.heart = laptop.Heart(refuse)
+        self.look(0)
+        for minute in range(1, 16):
+            self.look(minute * 60)
+        self.assertEqual([body["idle_s"] for body in tried], [0, 60, 180, 420, 900])
+        self.assertEqual({body["at"] - body["idle_s"] * 1000 for body in tried}, {self.ms(T0 + 60)})
+
+    def test_undelivered_stretches_stay_apart(self):
+        self.error = laptop.SendError("no")
+        for idle in (0, 0, 60, 120, 180, 240, 0, 0, 60):
+            self.look(idle)
+        self.error = None
+        while self.look(120) == "held":
+            pass
+        self.assertEqual(self.covered(), [(60, 120), (420, 480)])
+
+    def test_only_what_is_left_is_sent_again(self):
+        self.error = laptop.SendError("no")
+        for idle in (0, 60, 0, 60):
+            self.look(idle)
+        self.error = None
+        first_only = self.heart._send = mock.Mock(side_effect=[None, laptop.SendError("no")])
+        while self.look(120) != "error":
+            pass
+        self.assertEqual(first_only.call_count, 2)
+        self.heart._send = self.send
+        self.look(180)
+        self.assertEqual(self.covered(), [(180, 180)])
+
+    def test_undelivered_use_survives_sleep(self):
+        self.error = laptop.SendError("no")
+        self.look(0)
+        self.look(0)
+        self.look(5)  # last use, at 175, then the lid is closed
+        self.assertEqual(self.look(20, after=8 * 3600), "error")  # no network yet
+        self.error = None
+        self.assertEqual(self.look(80), "sent")
+        self.assertEqual(self.covered(), [(60, 175)])
+        self.assertEqual(self.look(140), "idle")
+        self.assertEqual(len(self.sent), 1)
+
+    def test_undelivered_use_is_forgotten_after_two_days(self):
+        self.error = laptop.SendError("no")
+        self.look(0)
+        self.error = None
+        self.assertEqual(self.look(None, after=49 * 3600), "slept")
+        self.assertEqual(self.sent, [])
 
     def test_retry_after(self):
         self.error = laptop.SendError("locked", retry_after=900)
@@ -246,18 +335,18 @@ class Beats(unittest.TestCase):
         self.assertEqual(self.look(3), "sent")
         self.assertNotIn("since", self.sent[-1])
 
-    def test_sleep_drops_failed_beats(self):
-        self.error = laptop.SendError("no")
-        self.look(0)
-        self.error = None
-        self.assertEqual(self.look(0, after=300), "slept")
-        self.assertEqual(self.look(0), "sent")
-        self.assertNotIn("since", self.sent[-1])
-
     def test_clock_set_back(self):
         self.look(0)
         self.assertEqual(self.look(0, after=-3600), "slept")
         self.assertEqual(self.look(0), "sent")
+        self.assertNotIn("since", self.sent[-1])
+
+    def test_clock_set_back_with_undelivered_use(self):
+        self.error = laptop.SendError("no")
+        self.look(0)
+        self.error = None
+        self.assertEqual(self.look(0, after=-3600), "sent")
+        self.assertEqual(self.sent[-1]["idle_s"], 60)
 
     def test_removed_key_stops(self):
         self.error = laptop.KeyRemoved("gone")

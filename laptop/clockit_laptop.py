@@ -4,9 +4,10 @@
     python3 clockit_laptop.py --server https://… --key ckd_…
 
 About once a minute, while you are using the laptop, it sends the time and how
-many seconds ago you last touched the keyboard, mouse or trackpad. It sends
-nothing while the laptop is idle, locked or asleep. It never reads or sends
-window titles, keys, or anything else about what you do.
+many seconds ago you last touched the keyboard, mouse or trackpad. While the
+laptop is idle, locked or asleep it sends nothing, except to deliver the times
+of earlier use that it couldn't send before. It never reads or sends window
+titles, keys, or anything else about what you do.
 
 Needs Python 3.9 or later and nothing else. "Laptop activity" in
 docs/PROTOCOL.md describes the messages.
@@ -40,8 +41,10 @@ PLATFORM = sys.platform
 
 BEAT = 60  # seconds between looks, and how recent the last input must be
 SLEPT = 60  # a look this much later than planned means the laptop was asleep
-FILL = 10 * 60  # the server fills in at most this much
-MAX_DELAY = 8 * 60  # longest wait after errors. Under FILL, so nothing is lost
+LONGEST = 12 * 60 * 60  # the server counts at most this much of one stretch
+KEPT = 48 * 60 * 60  # and forgets what is older than this
+MOST = 100  # undelivered stretches to remember
+MAX_DELAY = 8 * 60  # longest wait after errors
 MAX_RETRY_AFTER = 60 * 60
 HTTP_TIMEOUT = 15
 
@@ -168,47 +171,62 @@ class Heart:
     def __init__(self, send):
         self._send = send
         self._last_look = None
-        self._since = None  # start of the stretch of use that the next beat covers
+        self._in_use = False  # at the last look
+        self._delivered = None  # up to here, while use goes on
+        self._undelivered = []  # [from, to] in epoch seconds. While in use, the last one is still growing
         self._delay = 0
         self._next_try = 0.0
 
     def look(self, now, idle):
         """`now` in epoch seconds, `idle` in seconds, or None when locked or unknown.
 
-        Returns "sent", "idle", "slept" or "held" (in use, but backing off).
+        Returns "sent", "idle", "slept" or "held" (something to send, but backing off).
         Raises SendError or KeyRemoved.
         """
-        elapsed = None if self._last_look is None else now - self._last_look
+        elapsed = BEAT if self._last_look is None else now - self._last_look
         self._last_look = now
-        if elapsed is not None and not -5 <= elapsed <= BEAT + SLEPT:
+        slept = not -5 <= elapsed <= BEAT + SLEPT
+        if slept:
             # Asleep, or the clock was changed. Some systems don't count sleep as
             # idle time, so `idle` may be about yesterday. By the next look, only
             # input from now on can be under a minute old.
-            self._since = None
+            idle = None
             self._delay, self._next_try = 0, 0.0
-            return "slept"
-        if idle is None or idle >= BEAT:
-            self._since = None
-            return "idle"
-        idle = max(0.0, idle)
+            if elapsed < 0:  # keep the stretches as long ago as they were
+                self._undelivered = [[a + elapsed - BEAT, b + elapsed - BEAT] for a, b in self._undelivered]
+        self._note(now, idle)
+        if not self._undelivered:
+            return "slept" if slept else "idle"
         if now < self._next_try:
-            if self._since is None:
-                self._since = now - idle
             return "held"
-        body = {"at": int(now * 1000), "idle_s": int(idle)}
-        if self._since is not None:
-            body["since"] = int(max(self._since, now - FILL) * 1000)
+        while self._undelivered:
+            self._deliver(now, *self._undelivered[0])
+            self._delivered = self._undelivered.pop(0)[1]
+        return "sent"
+
+    def _note(self, now, idle):
+        if idle is not None and idle < BEAT:
+            last_use = now - max(0.0, idle)
+            if self._in_use and self._undelivered:
+                self._undelivered[-1][1] = last_use
+            else:
+                self._undelivered.append([self._delivered if self._in_use else last_use, last_use])
+            self._in_use = True
+        else:
+            self._in_use = False
+        self._undelivered = [use for use in self._undelivered if use[1] > now - KEPT][-MOST:]
+
+    def _deliver(self, now, start, end):
+        body = {"at": int(now * 1000), "idle_s": int(now - end)}
+        if start < end:
+            body["since"] = int(max(start, end - LONGEST) * 1000)
         try:
             self._send(body)
         except SendError as error:
-            if self._since is None:
-                self._since = now - idle
             self._delay = min(max(BEAT, self._delay * 2), MAX_DELAY)
             self._next_try = now + max(self._delay, error.retry_after)
             raise
-        self._since = now
         self._delay, self._next_try = 0, 0.0
-        return "sent"
 
 
 # --- Idle time ---------------------------------------------------------------

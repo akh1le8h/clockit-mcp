@@ -87,13 +87,13 @@ Without some of these, the rules that need them can't work. Your agent can tell 
 
 ### 7. Add your laptop (optional)
 
-With this, sleep alarms know that you were still on your laptop at midnight, and you can have reminders after a stretch of laptop use. The script sends the time and how many seconds ago you last touched the keyboard or mouse, once a minute while you're using the laptop. It doesn't look at windows, keys or anything else.
+With this, sleep alarms know that you were still on your laptop at midnight, and you can have reminders after a stretch of laptop use. The script sends the time and how many seconds ago you last touched the keyboard or mouse, once a minute while you're using the laptop. If it was offline, it catches up later. It doesn't look at windows, keys or anything else.
 
 It needs Python 3.9 or later.
 
 1. Download [`clockit_laptop.py`](https://raw.githubusercontent.com/akh1le8h/clockit-mcp/main/laptop/clockit_laptop.py).
 2. On `/setup`, choose **Add a laptop** and copy the command. The key in it is shown once.
-3. Run it with `--install` at the end, so that it starts whenever you log in:
+3. Run it in the folder with the download. `--install` makes it start whenever you log in:
 
 ```
 python3 clockit_laptop.py --server https://clockit.your-name.workers.dev --key ckd_… --install
@@ -134,9 +134,10 @@ There is no ClockIt company or shared server. Your data is in three places.
 |---|---|
 | Rules and settings | until you delete or change them |
 | Screen time per day: apps, hours, unlocks, when you used the phone | 365 days |
-| When the laptop was in use | 48 hours, and a daily total for a year |
-| Your days as the agent sorted them, and your corrections | with the days they belong to |
-| Calendar events from the phone's last reading, with titles | until the next reading |
+| Your days as the agent sorted them, and your corrections | 365 days |
+| When alarms and reminders went off | 30 days |
+| When the laptop was in use | 48 hours, and a daily total for 365 days |
+| Calendar events from the phone's last reading, with titles | until the next reading, or until you turn the permission off |
 | Keys and sign-ins of the agent, phone and laptops | only as hashes, until they expire or you remove them |
 
 **Your phone** keeps the same rules and days. Its key is encrypted with the Android Keystore.
