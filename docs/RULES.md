@@ -150,7 +150,7 @@ For `laptop` the phone only knows what the server sends. When it's offline, it d
 - Dismiss ends it. Snooze rings again after `snooze_min`. An unanswered alarm stops after `stop_after_min`, and is reported as `missed`.
 - `until: "phone_locked"` looks at the phone only. If the phone is locked when the rule goes off, nothing is shown.
 - Two alarms at the same minute ring as one, showing both titles.
-- An alarm whose time passed while the phone was off rings at boot if it is at most 10 minutes late. Otherwise it is reported as `missed` and a notification says so.
+- An alarm whose time passed while the phone was off rings at boot if it is at most 10 minutes late. Otherwise it is reported as `missed` and a notification says so. The time that counts is the one worked out then: a sleep alarm set for 06:45 whose owner used the phone until 00:30 is still ahead at 07:15. The same goes for an alarm that a new time zone jumps over.
 
 ## Plain words
 

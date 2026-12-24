@@ -64,6 +64,8 @@ How `android/app` reads the places the contract leaves open.
 - **What ringing needs is in storage that opens before the first unlock**: rules, activity, and event times without their titles. Day facts, routines, event titles and the device key stay in the usual storage.
 - **Phone use isn't known between a reboot and the first unlock.** The phone then uses what it last read, at most a few hours old, usually minutes.
 - **A one-time rule that is over** is reported as `finished`, and the server turns it off. The app shows it as off right away. It doesn't send an op for it, because one that arrives late could turn off a rule the agent has set again.
+- **A jump of the time zone over an alarm isn't noted as done.** The zone may jump back at a border, and then the alarm is ahead again and rings.
+- **The alarm sound begins when the ringing service is in the foreground**, or after 1.5 seconds without it. Android 17 silences sound that begins before, without an error. The vibration starts at once.
 - **An alarm moved to a later time on a day on which it already rang** rings again that day. Sleep and event rules don't: one wake a day.
 - **A one-time rule that arrives after its time** is reported as `missed` with the reason `too_late`, and a sync problem says so.
 - **Two alarms that ring together** use the shorter snooze and the longer ringing time.
