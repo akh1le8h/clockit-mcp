@@ -1,0 +1,38 @@
+{
+  "name": "clockit-server",
+  "version": "0.1.0",
+  "description": "ClockIt server: lets your agent handle alarms, reminders, screen time and routine on your phone",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "types": "wrangler types --env-file .dev.vars.example",
+    "typecheck": "npm run --silent types && tsc",
+    "simulate": "node scripts/simulate.ts",
+    "size": "wrangler deploy --dry-run --outdir dist"
+  },
+  "cloudflare": {
+    "bindings": {
+      "OWNER_PASSWORD": {
+        "description": "The password you will sign in with at /setup. At least 12 characters with 6 different ones. Four random words work well. Keep it in your password manager."
+      }
+    }
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "uqr": "0.1.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  }
+}

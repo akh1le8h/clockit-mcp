@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "clockit",
+  "main": "src/worker.ts",
+  "send_metrics": false,
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Request logs would hold addresses and agent traffic. ClockIt doesn't need them.
+  "observability": { "enabled": false },
+  "durable_objects": {
+    "bindings": [{ "name": "HUB", "class_name": "Hub" }]
+  },
+  // SQLite is the storage the free plan has.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }]
+}
