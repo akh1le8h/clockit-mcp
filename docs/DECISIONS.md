@@ -121,3 +121,4 @@ How `android/core` reads the places the contract leaves open.
 - **Text on a fixed shape** (days in a calendar, tab names, chart labels) grows less than the rest when the phone's text is large. Things side by side move below each other from 130%.
 - **The camera needs a tap first**, since the code can also be typed.
 - **Screens are drawn in tests** (`ScreenshotTest`), and the Screens workflow puts the pictures into an artifact and small copies into its log.
+- **Deploying from the Actions page runs only by hand**, takes the Cloudflare token from repository secrets, and hides the server's address, because the logs of a public repository are public.

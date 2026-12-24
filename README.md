@@ -37,6 +37,17 @@ If you weren't asked for the password, open your Worker in the Cloudflare dashbo
 
 At the end you get an address such as `https://clockit.your-name.workers.dev`.
 
+#### Without connecting Cloudflare to GitHub
+
+You can also deploy from this repository's Actions page, if it's yours or a fork of yours. It works from a phone's browser, and nothing has to be connected to Cloudflare.
+
+1. In the Cloudflare dashboard, open **Workers & Pages** once, so that your account gets its `workers.dev` address. Copy the **Account ID** shown there.
+2. Go to **My Profile > API Tokens > Create Token** and use the template **Edit Cloudflare Workers**. Under **Account Resources** choose only the account you deploy to. ClockIt needs only **Account > Workers Scripts > Edit** from it, so you can remove the other permissions.
+3. In the repository, go to **Settings > Secrets and variables > Actions** and add three repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `OWNER_PASSWORD`.
+4. Go to **Actions > Deploy the server > Run workflow**. A fork has to turn Actions on first.
+
+You find the address in the Cloudflare dashboard, under **Workers & Pages > clockit**. The run doesn't show it, because the logs of a public repository are public. To update the server later, run it again. If you delete the `OWNER_PASSWORD` secret afterwards, the server keeps the password it has.
+
 ### 2. Open the setup page
 
 Go to `/setup` on that address and sign in with the owner password. You see a QR code and a 6-digit code for pairing. They work once and for 10 minutes. Reload the page when you need new ones.
@@ -148,7 +159,7 @@ On `/setup`, "Sign out all agents" cuts off every agent at once, and "Remove eve
 
 ## Updating
 
-**Server.** The button made a separate copy, so changes here don't reach it by themselves. To take them over, put the current `server` folder into your copy and push. Cloudflare then deploys it. Your data and password stay.
+**Server.** If you deployed from the Actions page, run it again. The button, however, made a separate copy, so changes here don't reach it by themselves. To take them over, put the current `server` folder into your copy and push. Cloudflare then deploys it. Your data and password stay.
 
 ```sh
 git clone https://github.com/akh1le8h/clockit-mcp

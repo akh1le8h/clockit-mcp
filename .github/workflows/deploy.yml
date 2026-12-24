@@ -1,0 +1,66 @@
+# Deploys server/ to your Cloudflare account. Only runs when someone with write access starts it by hand:
+# Actions > Deploy the server > Run workflow. The README says how to set it up.
+name: Deploy the server
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Check the secrets
+        working-directory: .
+        env:
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          missing=
+          [ "$HAS_TOKEN" = true ] || missing="CLOUDFLARE_API_TOKEN"
+          [ "$HAS_ACCOUNT" = true ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these under Settings > Secrets and variables > Actions first: $missing"
+            exit 1
+          fi
+      # Pinned to commits, because the last step holds the Cloudflare token.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OWNER_PASSWORD: ${{ secrets.OWNER_PASSWORD }}
+        run: |
+          options=()
+          if [ -n "$OWNER_PASSWORD" ]; then
+            umask 077
+            trap 'rm -f "$RUNNER_TEMP/secrets.json"' EXIT
+            jq -n '{OWNER_PASSWORD: env.OWNER_PASSWORD}' > "$RUNNER_TEMP/secrets.json"
+            options=(--secrets-file "$RUNNER_TEMP/secrets.json")
+          fi
+          # Logs of a public repository are public, so the server's address stays out of them.
+          status=0
+          env -u OWNER_PASSWORD npx wrangler deploy "${options[@]}" > "$RUNNER_TEMP/deploy.log" 2>&1 || status=$?
+          sed -E 's/[A-Za-z0-9.-]+\.workers\.dev/(address hidden).workers.dev/g' "$RUNNER_TEMP/deploy.log"
+          if [ "$status" != 0 ]; then
+            if grep -q 'workers.dev subdomain' "$RUNNER_TEMP/deploy.log"; then
+              echo "::error::Open Workers & Pages in the Cloudflare dashboard once, so that your account gets its workers.dev address. Then run this again."
+            fi
+            exit "$status"
+          fi
+          {
+            echo "The server is deployed. Find its address in the Cloudflare dashboard, under Workers & Pages > clockit, and add /setup to it."
+            [ -n "$OWNER_PASSWORD" ] || echo "OWNER_PASSWORD isn't among the secrets here, so the server keeps the one it has. Without any, sign-in is off."
+          } >> "$GITHUB_STEP_SUMMARY"
