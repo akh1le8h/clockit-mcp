@@ -26,6 +26,7 @@ A ClockIt server belongs to one person. It holds their rules, screen time, calen
 
 ## What isn't protected
 
+- Anyone who knows the address can use up the requests that Cloudflare's free plan allows in a day. Until the next day, the server then doesn't answer, but the phone goes on ringing the alarms it has. A domain of your own with Cloudflare's rate limiting rules helps.
 - Whoever controls your Cloudflare account, or the repository it deploys from, controls the server and can read its data. Use two-factor sign-in for both.
 - A connected agent can read and change everything the tools offer. There are no partial permissions.
 - Someone with your unlocked phone or laptop account can use what is stored there.
