@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** The design's colour tokens. */
@@ -169,6 +171,21 @@ private val Leading = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeig
 /** The line height the font asks for, as a multiple of its size. */
 private const val OWN_LEADING = 1.366f
 
+private fun lineHeight(size: Int, leading: Float?) = (size * (leading ?: OWN_LEADING)).roundToInt().sp
+
+/**
+ * Makes text exactly as tall as its lines. Compose keeps the first and last line as tall as the font asks for, which is up
+ * to a unit more than in the design and adds up over a long page.
+ */
+private fun Modifier.wholeLines(lineHeight: TextUnit) = layout { measurable, constraints ->
+    val text = measurable.measure(constraints)
+    val line = lineHeight.toPx()
+    val lines = (text.height / line).roundToInt()
+    val height = (lines * line).roundToInt()
+    if (lines == 0 || abs(text.height - height) > line / 4) layout(text.width, text.height) { text.place(0, 0) }
+    else layout(text.width, height.coerceIn(constraints.minHeight, constraints.maxHeight)) { text.place(0, (height - text.height) / 2) }
+}
+
 /** [leading] is the line height as a multiple of [size], rounded to whole units as the design does. Without it, the font's own is used. */
 internal fun manropeStyle(
     size: Int,
@@ -179,7 +196,7 @@ internal fun manropeStyle(
     tracking: TextUnit = TextUnit.Unspecified,
 ) = TextStyle(
     color = color, fontSize = size.sp, fontWeight = weight, fontFamily = Manrope, textAlign = align, letterSpacing = tracking,
-    lineHeight = (size * (leading ?: OWN_LEADING)).roundToInt().sp,
+    lineHeight = lineHeight(size, leading),
     lineHeightStyle = Leading,
 )
 
@@ -196,7 +213,7 @@ internal fun Txt(
     maxLines: Int = Int.MAX_VALUE,
     softWrap: Boolean = true,
 ) = BasicText(
-    text, modifier, manropeStyle(size, weight, color, leading, align, tracking),
+    text, modifier.wholeLines(lineHeight(size, leading)), manropeStyle(size, weight, color, leading, align, tracking),
     overflow = TextOverflow.Ellipsis, softWrap = softWrap, maxLines = maxLines,
 )
 
