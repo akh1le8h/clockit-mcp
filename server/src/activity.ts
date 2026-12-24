@@ -58,8 +58,10 @@ export function beat(hub: Hub, laptop: Device, body: Record<string, unknown>): v
 
   const before = laptopSpans(hub);
   const own = stored(hub, laptop.id);
-  // More than the last stretch growing longer: a new one begins, or an old one arrives late.
-  const news = since !== null || !own.some(([from, to]) => active >= from && start - to < JOIN);
+  // More than the last stretch growing longer: a new one begins, or an old one arrives late. While a laptop is in use,
+  // every beat has a `since`, so that alone says nothing.
+  const last = own.at(-1);
+  const news = !last || start < last[0] || start - last[1] >= JOIN;
   const kept = clip(merge([...own, [start, active]], JOIN), now - KEEP, now);
   hub.db.run("INSERT OR REPLACE INTO laptop_use (device_id, json) VALUES (?, ?)", laptop.id, JSON.stringify(kept));
 

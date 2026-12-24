@@ -356,9 +356,12 @@ describe("laptop activity", () => {
     const told = () => phone.heard.filter((message) => message.type === "laptop").length;
     await beat(key, { at: NOW, idle_s: 0 });
     await until(() => told() === 2);
+    // As the script does: while it is in use, every beat goes on where the last one ended.
     for (let turn = 1; turn <= 5; turn++) {
       travel(MINUTE);
-      await beat(key, { at: NOW + turn * MINUTE, idle_s: 0 });
+      await beat(key, { at: NOW + turn * MINUTE, idle_s: 0, since: NOW + (turn - 1) * MINUTE });
+      if (turn === 1) await sleep(1700);
+      if (turn < 5) expect(told()).toBe(2);
     }
     await until(() => told() === 3);
     expect(phone.heard.at(-2)).toMatchObject({ type: "laptop", intervals: [[NOW, NOW + 5 * MINUTE]] });
