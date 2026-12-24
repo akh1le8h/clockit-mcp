@@ -1,9 +1,11 @@
 package dev.clockit.app
 
+import android.Manifest
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -224,6 +226,8 @@ class MainActivity : ComponentActivity(), Screen {
     @Composable
     private fun NothingOnTop() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        // Android gives it at the installation. Without it, asking would crash.
+        if (checkSelfPermission(Manifest.permission.HIDE_OVERLAY_WINDOWS) != PackageManager.PERMISSION_GRANTED) return
         DisposableEffect(Unit) {
             window.setHideOverlayWindows(true)
             onDispose { window.setHideOverlayWindows(false) }
