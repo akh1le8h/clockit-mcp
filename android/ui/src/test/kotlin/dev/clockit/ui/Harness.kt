@@ -28,15 +28,21 @@ import java.util.TimeZone
 /** Shows screens in a real activity of any size, with the status bar of the design's frames. */
 internal class Harness(val compose: ComposeTestRule) {
     private var controller: ActivityController<ComponentActivity>? = null
+    private var shown: @Composable () -> Unit = {}
 
     fun show(width: Int = 360, height: Int = 800, fontScale: Float = 1f, content: @Composable () -> Unit) {
         TimeZone.setDefault(TimeZone.getTimeZone(Design.zone))
         val side = if (width > height) "land" else "port"
         RuntimeEnvironment.setQualifiers("w${width}dp-h${height}dp-$side-xhdpi")
         RuntimeEnvironment.setFontScale(fontScale)
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).also { controller = it }.setup().get()
-        activity.setContent {
-            CompositionLocalProvider(LocalInsets provides WindowInsets(top = 30.dp), content = content)
+        shown = content
+        controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        fill()
+    }
+
+    private fun fill() {
+        controller!!.get().setContent {
+            CompositionLocalProvider(LocalInsets provides WindowInsets(top = 30.dp), content = shown)
         }
         compose.waitForIdle()
     }
@@ -46,8 +52,8 @@ internal class Harness(val compose: ComposeTestRule) {
 
     /** Turns the phone, or anything else that makes a new activity from the saved state. */
     fun recreate() {
-        controller?.recreate()
-        compose.waitForIdle()
+        controller!!.recreate()
+        fill()
     }
 
     fun back() {
