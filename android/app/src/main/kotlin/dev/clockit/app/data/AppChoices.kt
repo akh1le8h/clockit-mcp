@@ -2,6 +2,7 @@ package dev.clockit.app.data
 
 import dev.clockit.core.Category
 import dev.clockit.core.ToServer
+import dev.clockit.core.Wire
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -42,7 +43,7 @@ class AppChoices(history: HistoryDb, private val store: Store, private val name:
             store.setAppCategoriesShared(true)
             list = theirs + mine
         }
-        val all = lay(list, store.waitingAppCategories())
+        val all = Wire.applyPendingApps(list, store.waitingAppCategories())
         dao.replaceAppCategories(all.map { (pkg, category) -> AppCategory(pkg, category.name.lowercase()) })
     }
 
@@ -51,14 +52,8 @@ class AppChoices(history: HistoryDb, private val store: Store, private val name:
         if (op?.op == Store.APP_CATEGORY && error == "unknown_op") store.setAppCategoriesShared(false)
     }
 
-    private fun lay(list: Map<String, Category>, waiting: List<ToServer.Op>): Map<String, Category> = waiting.fold(list) { now, op ->
-        val pkg = pkg(op) ?: return@fold now
-        val category = category(op.data["category"]?.jsonPrimitive?.contentOrNull)
-        if (category == null) now - pkg else now + (pkg to category)
-    }
-
     private fun pkg(op: ToServer.Op): String? = op.data["pkg"]?.jsonPrimitive?.contentOrNull
-    private fun category(name: String?): Category? = Category.entries.find { it.name.lowercase() == name }
+    private fun category(name: String): Category? = Category.entries.find { it.name.lowercase() == name }
 
     private companion object { const val OTHER = "other" }
 }

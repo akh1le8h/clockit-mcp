@@ -14,12 +14,15 @@ import android.net.Uri
 import android.os.Process
 import dev.clockit.app.ClockItApplication
 import dev.clockit.app.Device
+import dev.clockit.app.Screen
 import dev.clockit.app.alarm.AlarmReceiver
 import dev.clockit.app.context
 import dev.clockit.app.eventually
 import dev.clockit.app.phone.QrCode
 import dev.clockit.core.Category
 import dev.clockit.core.Repeat
+import dev.clockit.core.Sum
+import dev.clockit.core.Totals
 import dev.clockit.core.Weekday
 import dev.clockit.ui.Connection
 import dev.clockit.ui.PairResult
@@ -134,6 +137,18 @@ class TogetherTest {
         assertEquals("note of $id", row.note, answer.data.text("rule", "note"))
         return id
     }
+
+    /** Both sides work out by themselves what a day counts as. */
+    private suspend fun agree(agent: Agent, date: LocalDate): Sum {
+        val here = Totals.day(phone.days(date, date).first()[date], phone.routine(date).first().routine, phone.appCategories.value)
+        val there = agent.ask("get_day", """{"date":"$date"}""").data.at("totals")!!
+        assertEquals("$date", here, Sum(there.int("productive")!!, there.int("personal")!!, there.int("wasted")!!, there.int("depends")!!))
+        return here
+    }
+
+    /** What the agent sees an app count as. */
+    private fun Agent.category(date: LocalDate, app: String) =
+        ask("get_day", """{"date":"$date"}""").data.at("phone", "apps")!!.jsonArray.find { it.text("name") == app }?.text("category")
 
     @Test fun `the app, the server, the owner and the agent`() = runBlocking {
         assumeNotNull("Runs in the CI job `together`", server, password)
@@ -283,6 +298,22 @@ class TogetherTest {
             assertFalse(seen.text, "isn't known" in seen.text)
             assertEquals(listOf("Dentist"), phone.routine(yesterday).first().events.map { it.title })
         }
+        part("what apps count as, without any routine") {
+            assertEquals(Sum(depends = 45), agree(agent, yesterday))
+            phone.setAppCategory("com.google.android.youtube", "YouTube", Category.WASTED)
+            eventually("the agent sees the choice") { agent.category(yesterday, "YouTube") == "wasted" }
+            assertEquals(Sum(wasted = 45), agree(agent, yesterday))
+
+            val answer = agent.ask("set_app_category", """{"apps":[{"app":"Chrome","category":"productive"}]}""")
+            assertEquals(30, answer.data.int("today", "productive"))
+            eventually("on the phone") { phone.appCategories.value["com.android.chrome"] == Category.PRODUCTIVE }
+            assertEquals(Sum(productive = 30), agree(agent, today))
+            phone.setAppCategory("com.android.chrome", "Chrome", null)
+            eventually("it depends again") { agent.category(today, "Chrome") == "depends" }
+            assertEquals(Sum(depends = 30), agree(agent, today))
+            phone.setAppCategory("com.android.chrome", "Chrome", Category.PRODUCTIVE)
+            eventually("sent") { agent.category(today, "Chrome") == "productive" && graph.store.dao.outbox().isEmpty() }
+        }
         part("a sorted day, and a correction that sticks") {
             fun save() = agent.ask(
                 "save_routine",
@@ -296,6 +327,7 @@ class TogetherTest {
             assertEquals(60, day()!!.totals.productive)
             assertEquals(45, day()!!.totals.wasted)
             assertEquals(at(yesterday, "10:00"), day()!!.blocks[1].from)
+            assertEquals("the agent's minutes for YouTube don't count on top of the choice", Sum(productive = 60, wasted = 45), agree(agent, yesterday))
 
             phone.correctRoutine(yesterday, at(yesterday, "10:00"), at(yesterday, "10:45"), "Online course", Category.PRODUCTIVE)
             assertEquals("at once", 105, day()!!.totals.productive)
@@ -308,6 +340,7 @@ class TogetherTest {
             eventually("still corrected") { day()!!.let { it.totals.productive == 105 && it.totals.wasted == 0 && it.blocks.last().title == "Online course" } }
             assertEquals(1, day()!!.corrections.size)
             assertEquals(105, agent.ask("get_day", """{"date":"$yesterday"}""").data.int("routine", "totals", "productive"))
+            assertEquals("a correction beats the choice", Sum(productive = 105), agree(agent, yesterday))
         }
         part("laptop use moves a sleep alarm") {
             val answer = agent.ask("create_rule", """{"title":"Ten hours","when":{"type":"sleep","after_min":600,"not_before":"04:00","not_after":"12:00"},"how":{"type":"alarm"},"repeat":{"type":"daily"}}""")
@@ -383,6 +416,7 @@ class TogetherTest {
             phone.setEnabled(gym, true)
             assertTrue(alarms().any { it.triggerAtMs == at(tomorrow, "06:15") })
         }
+        var second: Agent? = null
         part("pairing again, with the QR code") {
             val before = phone.rules.value.map { it.rule.id }.toSet()
             val link = qrCode(owner.pairing().qr)
@@ -391,10 +425,35 @@ class TogetherTest {
             eventually("connected") { state() == Connection.State.CONNECTED }
             eventually("the rules are back") { phone.rules.value.map { it.rule.id }.toSet() == before }
             eventually("the routine is back") { phone.routine(yesterday).first().routine?.totals?.productive == 105 }
-            val second = owner.allow("Another agent")
-            eventually("the agent sees that the phone has them all") { second.ask("list_rules").data.at("rules")!!.jsonArray.all { it.text("phone_has_it") == "true" } }
-            assertEquals(local(row(gym)!!.nextAt), second.rule(gym)!!.text("next"))
-            assertEquals(45, second.ask("get_screen_time", """{"period":"yesterday"}""").data.int("minutes"))
+            val another = owner.allow("Another agent")
+            second = another
+            eventually("the agent sees that the phone has them all") { another.ask("list_rules").data.at("rules")!!.jsonArray.all { it.text("phone_has_it") == "true" } }
+            assertEquals(local(row(gym)!!.nextAt), another.rule(gym)!!.text("next"))
+            assertEquals(45, another.ask("get_screen_time", """{"period":"yesterday"}""").data.int("minutes"))
+            assertEquals(Category.WASTED, phone.appCategories.value["com.google.android.youtube"])
+            agree(another, today)
+        }
+        part("unpairing keeps the choices, and what is chosen without a server counts after pairing") {
+            phone.screen = object : Screen {
+                override fun askPermission(permission: Permission) = Unit
+                override suspend fun askToKeepRules() = false
+            }
+            val before = phone.appCategories.value
+            phone.unpair()
+            phone.screen = null
+            eventually("not paired") { state() == Connection.State.NOT_PAIRED }
+            assertTrue(phone.rules.value.isEmpty() || graph.store.rules().isEmpty())
+            assertEquals(before, phone.appCategories.value)
+            assertEquals(Sum(productive = 30), Totals.day(phone.days(today, today).first()[today], null, phone.appCategories.value))
+
+            phone.setAppCategory("com.android.chrome", "Chrome", Category.PERSONAL)
+            phone.setAppCategory("com.google.android.youtube", "YouTube", null)
+            assertEquals(PairResult.OK, phone.pair(server, owner.pairing().code))
+            eventually("connected") { state() == Connection.State.CONNECTED }
+            eventually("the agent sees them") { second!!.category(today, "Chrome") == "personal" && second!!.category(yesterday, "YouTube") == "depends" }
+            eventually("nothing waits") { graph.store.dao.outbox().isEmpty() }
+            assertEquals(mapOf("com.android.chrome" to Category.PERSONAL), phone.appCategories.value)
+            assertEquals(Sum(personal = 30), agree(second!!, today))
         }
 
         graph.disconnect()

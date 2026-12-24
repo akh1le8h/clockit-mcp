@@ -16,11 +16,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
-import kotlinx.serialization.json.put
 import java.security.SecureRandom
 
 /** Reading and writing what [RingDb] holds. The rules are the server's last list with the owner's unsent changes on top. */
@@ -78,15 +76,16 @@ class Store(private val db: RingDb, private val now: () -> Long) {
 
     suspend fun queueOp(op: String, data: JsonObject): String {
         val id = newId("o_")
-        dao.putOutgoing(Outgoing(opId = id, kind = "op", payload = Wire.encode(Wire.op(id, now(), op, data))))
+        queue(Wire.op(id, now(), op, data))
         return id
     }
+
+    private suspend fun queue(op: ToServer.Op) = dao.putOutgoing(Outgoing(opId = op.opId, kind = "op", payload = Wire.encode(op)))
 
     /** What the owner has just said an app counts as, null when it depends. It takes the place of what still waits for the same app. */
     suspend fun queueAppCategory(pkg: String, name: String, category: Category?) = db.withTransaction {
         for (waiting in dao.ops()) if (op(waiting)?.takeIf { it.op == APP_CATEGORY }?.data?.get("pkg") == JsonPrimitive(pkg)) dao.deleteOutgoing(waiting.opId)
-        queueOp(APP_CATEGORY, buildJsonObject { put("pkg", pkg); put("name", name); put("category", category?.name?.lowercase() ?: "depends") })
-        Unit
+        queue(Wire.appCategory(newId("o_"), now(), pkg, name, category))
     }
 
     /** The owner's choices for apps that the server hasn't confirmed. */
