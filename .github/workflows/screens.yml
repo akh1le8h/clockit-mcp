@@ -1,0 +1,53 @@
+name: Screens
+# Draws every screen and prints small copies to the log, for places that can't download artifacts
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [android/ui/**, .github/workflows/screens.yml]
+permissions:
+  contents: read
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: android
+        run: ./gradlew :ui:testDebugUnitTest --tests '*ScreenshotTest*' --continue --console=plain
+      - name: Print failed tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as E
+          for f in glob.glob('android/ui/build/test-results/**/*.xml', recursive=True):
+              for c in E.parse(f).getroot().iter('testcase'):
+                  for x in list(c.findall('failure')) + list(c.findall('error')):
+                      print('FAILED', c.get('classname'), c.get('name')); print((x.text or '')[:1500])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: screens, path: android/ui/build/screens, if-no-files-found: ignore }
+      - name: Print the pictures
+        if: ${{ !cancelled() }}
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          import base64, glob, io, os
+          from PIL import Image
+          for f in sorted(glob.glob('android/ui/build/screens/*.png')):
+              name = os.path.basename(f)[:-4]
+              im = Image.open(f).convert('RGB')
+              im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS)
+              out = io.BytesIO(); im.save(out, 'WEBP', quality=60)
+              text = base64.b64encode(out.getvalue()).decode()
+              parts = [text[i:i + 4000] for i in range(0, len(text), 4000)]
+              for n, part in enumerate(parts, 1):
+                  print('SCREEN', name, f'{n}/{len(parts)}', part)
+          PY

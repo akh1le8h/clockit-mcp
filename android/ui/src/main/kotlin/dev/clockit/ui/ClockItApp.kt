@@ -1,8 +1,23 @@
 package dev.clockit.ui
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.launch
 
 /** Where the app opens. */
 sealed interface Start {
@@ -13,6 +28,46 @@ sealed interface Start {
     data object Routine : Start
     data class Rule(val id: String) : Start
 }
+
+private object Page {
+    const val WELCOME = "welcome"
+    const val SERVER = "server"
+    const val PAIR = "pair"
+    const val AGENT = "agent"
+    const val DONE = "done"
+    const val HOME = "home"
+    const val NEW_RULE = "new-rule"
+    const val RULE = "rule/{id}"
+    const val SCREEN_TIME = "screen-time"
+    const val APP = "app/{pkg}"
+    const val ROUTINE = "routine"
+    const val STATISTICS = "statistics"
+    const val SETTINGS = "settings"
+}
+
+private fun Tab.page() = when (this) {
+    Tab.HOME -> Page.HOME
+    Tab.SCREEN_TIME -> Page.SCREEN_TIME
+    Tab.ROUTINE -> Page.ROUTINE
+}
+
+/** Home is always at the bottom, so back leads there from every other tab. */
+private fun NavHostController.openTab(tab: Tab) {
+    // On a page below its own tab, the tab leads back to the top of it
+    if (popBackStack(tab.page(), inclusive = false)) return
+    navigate(tab.page()) {
+        popUpTo(Page.HOME) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+private fun NavHostController.toHome() = navigate(Page.HOME) {
+    popUpTo(graph.id) { inclusive = true }
+    launchSingleTop = true
+}
+
+private fun NavHostController.holds(page: String) = runCatching { getBackStackEntry(page) }.isSuccess
 
 /**
  * The whole app. [start] null means: Connect while the phone isn't paired, Home otherwise. Put it in an
@@ -28,5 +83,82 @@ fun ClockItApp(
     version: String = "0.1.0",
     scanner: @Composable (onCode: (String) -> Unit, modifier: Modifier) -> Unit,
 ) {
-    Box(Modifier)
+    val look by clockIt.look.collectAsStateWithLifecycle()
+    val nav = rememberNavController()
+    // Outlives single screens, so an action finishes after its screen has closed
+    val scope = rememberCoroutineScope()
+    val act: (suspend ClockIt.() -> Unit) -> Unit = { action -> scope.launch { clockIt.action() } }
+    // Decided once: being unpaired later doesn't throw the owner out of the app
+    val first = rememberSaveable {
+        when (start) {
+            Start.Connect -> Page.WELCOME
+            Start.Home -> Page.HOME
+            Start.ScreenTime -> Page.SCREEN_TIME
+            Start.Routine -> Page.ROUTINE
+            is Start.Rule -> "rule/" + start.id
+            null -> if (clockIt.connection.value.state == Connection.State.NOT_PAIRED) Page.WELCOME else Page.HOME
+        }
+    }
+
+    var opened by rememberSaveable { mutableStateOf(first == Page.WELCOME || first == Page.HOME) }
+
+    ClockItTheme(look) {
+        CompositionLocalProvider(LocalOpenTab provides nav::openTab) {
+            NavHost(
+                nav,
+                startDestination = if (first == Page.WELCOME) Page.WELCOME else Page.HOME,
+                enterTransition = { fadeIn(tween(150)) },
+                exitTransition = { fadeOut(tween(150)) },
+                popEnterTransition = { fadeIn(tween(150)) },
+                popExitTransition = { fadeOut(tween(150)) },
+            ) {
+                composable(Page.WELCOME) { WelcomeScreen { nav.navigate(Page.SERVER) } }
+                composable(Page.SERVER) {
+                    ServerScreen({ nav.popBackStack() }, { clockIt.openUrl(DEPLOY_URL) }) { nav.navigate(Page.PAIR) }
+                }
+                composable(Page.PAIR) {
+                    PairScreen(clockIt, scanner, { nav.popBackStack() }) {
+                        // Paired again from Home or Settings: straight back to Home. The first time: on to the agent
+                        if (!nav.popBackStack(Page.HOME, inclusive = false)) nav.navigate(Page.AGENT) { popUpTo(Page.PAIR) { inclusive = true } }
+                    }
+                }
+                composable(Page.AGENT) {
+                    AgentScreen(clockIt, { nav.popBackStack() }) {
+                        // Opened from Settings: back there
+                        if (nav.holds(Page.HOME)) nav.popBackStack() else nav.navigate(Page.DONE)
+                    }
+                }
+                composable(Page.DONE) { DoneScreen(clockIt) { nav.toHome() } }
+                composable(Page.HOME) {
+                    HomeScreen(
+                        clockIt, act,
+                        onSettings = { nav.navigate(Page.SETTINGS) },
+                        onNewRule = { nav.navigate(Page.NEW_RULE) },
+                        onRule = { nav.navigate("rule/$it") },
+                        onPair = { nav.navigate(Page.PAIR) },
+                    )
+                }
+                composable(Page.NEW_RULE) { NewRuleScreen(clockIt, act) { nav.popBackStack() } }
+                composable(Page.RULE) { entry -> RuleScreen(clockIt, entry.arguments?.getString("id").orEmpty(), act) { nav.popBackStack() } }
+                composable(Page.SCREEN_TIME) { ScreenTimeScreen(clockIt) { nav.navigate("app/$it") } }
+                composable(Page.APP) { entry -> AppScreen(clockIt, entry.arguments?.getString("pkg").orEmpty()) { nav.popBackStack() } }
+                composable(Page.ROUTINE) { RoutineScreen(clockIt, act) { nav.navigate(Page.STATISTICS) } }
+                composable(Page.STATISTICS) { StatisticsScreen(clockIt) { nav.popBackStack() } }
+                composable(Page.SETTINGS) {
+                    SettingsScreen(
+                        clockIt, version, act,
+                        onBack = { nav.popBackStack() },
+                        onPair = { nav.navigate(Page.PAIR) },
+                        onAgent = { nav.navigate(Page.AGENT) },
+                        onUnpaired = { nav.navigate(Page.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } } },
+                    )
+                }
+            }
+        }
+    }
+    // Other pages open on top of Home, so that back leads there
+    LaunchedEffect(Unit) {
+        if (!opened) nav.navigate(first)
+        opened = true
+    }
 }

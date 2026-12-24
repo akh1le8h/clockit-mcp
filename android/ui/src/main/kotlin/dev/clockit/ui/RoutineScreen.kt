@@ -1,0 +1,337 @@
+package dev.clockit.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.clockit.core.BlockKind
+import dev.clockit.core.Category
+import dev.clockit.core.DayFacts
+import dev.clockit.core.Routine
+import dev.clockit.core.Split
+import dev.clockit.core.Words
+import java.time.LocalDate
+
+/** Days are kept for a year. */
+private const val DAYS_BACK = 365L
+private const val TITLE_LIMIT = 80
+
+@Composable
+internal fun RoutineScreen(clockIt: ClockIt, act: (suspend ClockIt.() -> Unit) -> Unit, onStatistics: () -> Unit) {
+    val now by clockIt.now.collectAsStateWithLifecycle()
+    val today = now.date()
+    // Null follows today, so the page moves on at midnight
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val date = picked?.let(LocalDate::parse) ?: today
+    val flow = remember(clockIt, date) { clockIt.routine(date) }
+    val loaded by flow.collectAsStateWithLifecycle(null)
+    val day = loaded?.takeIf { it.date == date }
+    var correcting by rememberSaveable { mutableStateOf<String?>(null) }
+    val block = day?.routine?.blocks?.find { it.id == correcting }
+
+    fun go(to: LocalDate) {
+        picked = if (to >= today) null else to.toString()
+    }
+
+    Screen(
+        Tab.ROUTINE,
+        covered = block != null,
+        over = {
+            CorrectionSheet(block, { correcting = null }) { title, category ->
+                if (block != null) act { correctRoutine(date, block.from, block.to, title, category) }
+                correcting = null
+            }
+        },
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Title(stringResource(R.string.routine), 26, Modifier.weight(1f))
+            RingButton(R.drawable.ic_chart, stringResource(R.string.statistics), onClick = onStatistics)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            SquareButton(R.drawable.ic_back, stringResource(R.string.previous_day), enabled = date > today.minusDays(DAYS_BACK)) { go(date.minusDays(1)) }
+            val name = when (date) {
+                today -> stringResource(R.string.today_date, Words.date(date))
+                today.minusDays(1) -> stringResource(R.string.yesterday_date, Words.date(date))
+                else -> Words.date(date)
+            }
+            Txt(name, 15, Bold, modifier = Modifier.weight(1f).semantics { heading() }, align = TextAlign.Center)
+            SquareButton(R.drawable.ic_chevron, stringResource(R.string.next_day), enabled = date < today) { go(date.plusDays(1)) }
+        }
+        if (day == null) return@Screen
+        val routine = day.routine
+        if (routine != null) TotalsPanel(routine.totals) else {
+            Notice(R.drawable.ic_agent, stringResource(R.string.waiting_for_agent), stringResource(R.string.waiting_totals))
+        }
+        Title(stringResource(R.string.timeline), 15, weight = Bold)
+        if (routine != null) {
+            Column(Modifier.fillMaxWidth()) {
+                routine.blocks.forEachIndexed { i, item -> BlockItem(item, last = i == routine.blocks.lastIndex) { correcting = item.id } }
+            }
+        } else {
+            RawTimeline(day)
+        }
+    }
+}
+
+@Composable
+private fun TotalsPanel(totals: Split) = Panel(gap = 14.dp) {
+    SplitNumbers(totals)
+    SplitBar(
+        listOf(totals.productive.toLong() to colors.productive, totals.personal.toLong() to colors.personal, totals.wasted.toLong() to colors.danger),
+        Modifier.clearAndSetSemantics { },
+    )
+}
+
+/** The three totals next to each other, with an optional line below each. */
+@Composable
+internal fun SplitNumbers(split: Split, below: (@Composable (Category) -> String?)? = null) {
+    val item: @Composable (Category, Modifier) -> Unit = { category, modifier ->
+        Column(modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Txt(category.label(), 12, SemiBold, colors.text2)
+            Txt(short(split.of(category)), 20, ExtraBold, category.color())
+            below?.invoke(category)?.let { Txt(it, 12, Medium, colors.muted) }
+        }
+    }
+    if (LocalDensity.current.fontScale > 1.4f) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Category.entries.forEach { item(it, Modifier.fillMaxWidth()) } }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Category.entries.forEach { item(it, Modifier.weight(1f)) } }
+    }
+}
+
+internal fun Split.of(category: Category): Int = when (category) {
+    Category.PRODUCTIVE -> productive
+    Category.PERSONAL -> personal
+    Category.WASTED -> wasted
+}
+
+@Composable
+private fun BlockKind.color(): Color = when (this) {
+    BlockKind.PHONE -> colors.orange
+    BlockKind.WORK -> colors.blue
+    BlockKind.BODY -> colors.success
+    BlockKind.MEAL, BlockKind.ERRAND -> colors.warning
+    BlockKind.REST -> colors.purple
+    BlockKind.OTHER, BlockKind.UNLOGGED -> colors.muted
+}
+
+/** Time, dot with a line to the next one, and a card. */
+@Composable
+private fun TimelineItem(
+    time: String,
+    dot: Color,
+    hollow: Boolean,
+    last: Boolean,
+    onClick: (() -> Unit)?,
+    clickLabel: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+    val timeWidth = 40.dp * scale
+    val middle = timeWidth + 12.dp + 5.dp
+    val line = colors.border
+    val dash = colors.muted
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+            .drawBehind {
+                if (last) return@drawBehind
+                val top = 16.dp.toPx() * scale + 10.dp.toPx()
+                drawRect(line, Offset(middle.toPx() - 1.dp.toPx(), top), Size(2.dp.toPx(), size.height - top))
+            },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LimitFontScale(1.6f) {
+            Txt(time, 12, Bold, modifier = Modifier.width(timeWidth).padding(top = 14.dp), maxLines = 1, softWrap = false)
+        }
+        Box(
+            Modifier.padding(top = 16.dp * scale).size(10.dp).clip(CircleShape)
+                .then(if (hollow) Modifier.border(1.dp, dot, CircleShape) else Modifier.background(dot)),
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .clip(shape)
+                .then(
+                    if (hollow) {
+                        Modifier.drawBehind {
+                            val w = 1.dp.toPx()
+                            val d = 4.dp.toPx()
+                            drawRoundRect(
+                                dash, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(16.dp.toPx() - w / 2),
+                                style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(d, d))),
+                            )
+                        }
+                    } else {
+                        Modifier.background(colors.surface).border(1.dp, line, shape)
+                    },
+                )
+                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { })
+                .padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun ItemHead(title: String, right: String?, color: Color = colors.text) =
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt(title, 14, Bold, color, Modifier.weight(1f), maxLines = 3)
+        if (right != null) Txt(right, 12, SemiBold, colors.text2)
+    }
+
+@Composable
+private fun BlockItem(block: Routine.Block, last: Boolean, onClick: () -> Unit) {
+    val unlogged = block.kind == BlockKind.UNLOGGED
+    val missed = block.plan?.result == Routine.Result.MISSED
+    val length = brief(minutes(block.from, block.to))
+    TimelineItem(
+        Words.time(block.from, zone()), block.kind.color(), unlogged, last, onClick,
+        stringResource(if (unlogged) R.string.say_what_you_did else R.string.correct),
+    ) {
+        ItemHead(block.title, if (missed) stringResource(R.string.missed) else length, if (unlogged) colors.text2 else colors.text)
+        block.detail?.let { Txt(it, 12, Medium, colors.text2) }
+        if (unlogged) {
+            Txt(stringResource(R.string.tell_your_agent), 13, Medium)
+        } else {
+            val parts = Category.entries.map { it to block.split.of(it) }.filter { it.second > 0 }
+            // One category needs no minutes, unless they stand for less than the plan
+            if (parts.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                parts.forEach { (category, minutes) ->
+                    val name = category.label()
+                    Txt(if (parts.size == 1 && !missed) name else "${brief(minutes)} ${name.lowercase()}", 12, Bold, category.color())
+                }
+            }
+        }
+    }
+}
+
+/** Something measured, before the agent has made sense of it. */
+private class Raw(val from: Long, val to: Long, val kind: BlockKind, val title: String, val detail: String?, val allDay: Boolean = false)
+
+/** What the phone knows by itself: phone sessions, laptop use and calendar events, without categories. */
+@Composable
+private fun RawTimeline(day: RoutineDay) {
+    val phone = stringResource(R.string.phone)
+    val laptop = stringResource(R.string.laptop)
+    val untitled = stringResource(R.string.untitled)
+    val items = remember(day, phone, laptop) {
+        val facts = day.facts
+        val names = facts?.apps.orEmpty().associate { it.pkg to it.name }
+        facts?.sessions.orEmpty().map { Raw(it.from, it.to, BlockKind.PHONE, phone, it.apps(names)) } +
+            day.laptop.map { Raw(it.from, it.to, BlockKind.WORK, laptop, null) } +
+            day.events.filter { !it.declined }.map { Raw(it.start, it.end, BlockKind.OTHER, it.title.ifBlank { untitled }, it.calendar, it.allDay) }
+    }.sortedWith(compareBy<Raw> { !it.allDay }.thenBy { it.from })
+    if (items.isEmpty()) {
+        Notice(R.drawable.ic_routine, stringResource(R.string.nothing_measured), stringResource(R.string.nothing_measured_text))
+        return
+    }
+    val allDay = stringResource(R.string.all_day)
+    Column(Modifier.fillMaxWidth()) {
+        items.forEachIndexed { i, item ->
+            TimelineItem(if (item.allDay) "" else Words.time(item.from, zone()), item.kind.color(), hollow = false, last = i == items.lastIndex, onClick = null) {
+                ItemHead(item.title, if (item.allDay) allDay else brief(minutes(item.from, item.to).coerceAtLeast(1)))
+                item.detail?.let { Txt(it, 12, Medium, colors.text2) }
+            }
+        }
+    }
+}
+
+/** "WhatsApp 11m · YouTube 9m · Chrome 4m" */
+private fun DayFacts.Session.apps(names: Map<String, String>): String? =
+    apps.filter { it.ms >= 60_000 && it.pkg in names }.sortedByDescending { it.ms }.take(4)
+        .joinToString(" · ") { "${names[it.pkg]} ${brief((it.ms / 60_000).toInt())}" }.ifEmpty { null }
+
+/** Changes what a block counts as. For time nobody logged, it also asks what the owner did. */
+@Composable
+private fun BoxScope.CorrectionSheet(block: Routine.Block?, onDismiss: () -> Unit, onSave: (String, Category) -> Unit) {
+    val heading = stringResource(R.string.what_did_you_do)
+    SheetHost(block, title = { if (it.kind == BlockKind.UNLOGGED) heading else it.title }, onDismiss = onDismiss) { shown ->
+        val unlogged = shown.kind == BlockKind.UNLOGGED
+        val before = Category.entries.filter { shown.split.of(it) > 0 }.maxByOrNull { shown.split.of(it) }
+        val whole = Category.entries.count { shown.split.of(it) > 0 } == 1
+        var title by rememberSaveable(shown.id) { mutableStateOf("") }
+        var category by rememberSaveable(shown.id) { mutableStateOf(before) }
+        val span = "${Words.time(shown.from, zone())} – ${Words.time(shown.to, zone())} · ${brief(minutes(shown.from, shown.to))}"
+        Txt(if (unlogged) span else stringResource(R.string.counts_as, span), 13, Medium, colors.text2)
+        if (unlogged) {
+            val hint = stringResource(R.string.for_example_lunch)
+            BasicTextField(
+                title,
+                { title = it.replace('\n', ' ').take(TITLE_LIMIT) },
+                Modifier.fillMaxWidth().semantics { contentDescription = heading },
+                textStyle = manropeStyle(15, Medium, colors.text),
+                singleLine = true,
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                decorationBox = { field ->
+                    val shape = RoundedCornerShape(14.dp)
+                    Box(Modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.border, shape).padding(horizontal = 17.dp, vertical = 16.dp)) {
+                        if (title.isEmpty()) Txt(hint, 15, Medium, colors.muted, Modifier.clearAndSetSemantics { })
+                        field()
+                    }
+                },
+            )
+        }
+        Column(Modifier.selectableGroup()) {
+            Category.entries.forEachIndexed { i, option ->
+                if (i > 0) Line()
+                RadioRow(option.label(), category == option, dot = option.color()) { category = option }
+            }
+        }
+        val chosen = category
+        val ready = if (unlogged) chosen != null && title.isNotBlank() else chosen != null && !(whole && chosen == before)
+        Button(
+            stringResource(R.string.save),
+            { if (chosen != null) onSave(if (unlogged) title.trim() else shown.title, chosen) },
+            Modifier.fillMaxWidth(), enabled = ready,
+        )
+        if (unlogged) Txt(stringResource(R.string.or_tell_your_agent), 13, Medium, colors.muted, Modifier.fillMaxWidth(), align = TextAlign.Center)
+    }
+}

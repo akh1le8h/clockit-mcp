@@ -1,0 +1,385 @@
+package dev.clockit.ui
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import dev.clockit.core.Repeat
+import dev.clockit.core.RuleStatus
+import dev.clockit.core.Weekday
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** What the screens do. The phone is tall, so that nothing has to be scrolled to. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class BehaviourTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private val harness = Harness(compose)
+
+    private fun FakeClockIt.open(start: Start = Start.Home, height: Int = 2000) = also { harness.app(it, start, height = height) }
+    private fun shown(text: String) = compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    private fun assertShown(text: String) = assertTrue("\"$text\" isn't shown", shown(text))
+    private fun assertGone(text: String) = assertFalse("\"$text\" is still shown", shown(text))
+    private fun FakeClockIt.rule(id: String) = rules.value.first { it.rule.id == id }.rule
+
+    @Test fun `a prompt becomes a waiting rule with the chosen days`() {
+        val fake = FakeClockIt().open()
+        with(harness) {
+            tapLabel("New rule")
+            text("Save rule").assertIsNotEnabled()
+            label("Add your prompt").performTextInput("  Wake me early  ")
+            text("Save rule").assertIsEnabled()
+            tap("Days")
+            tap("Weekdays")
+            text("Weekdays").assertIsSelected()
+            tap("Done")
+            tap("Save rule")
+        }
+        assertEquals("create Wake me early | Weekdays", fake.calls.last())
+        assertShown("Wake me early")
+        assertShown("Waiting for your agent")
+        assertEquals("No switch on a waiting rule", 7, compose.onAllNodes(isToggleable()).fetchSemanticsNodes().size)
+    }
+
+    @Test fun `a prompt survives turning the phone`() {
+        FakeClockIt().open()
+        with(harness) {
+            tapLabel("New rule")
+            label("Add your prompt").performTextInput("Wake me early")
+            tap("Days")
+            tap("Weekdays")
+            tap("Done")
+            recreate()
+        }
+        assertShown("Wake me early")
+        assertShown("Weekdays")
+    }
+
+    @Test fun `chosen days`() {
+        val fake = FakeClockIt().open()
+        with(harness) {
+            tap("Wake up for gym")
+            tap("Days")
+            tap("Chosen days")
+            tapLabel("Monday")
+            tapLabel("Thursday")
+            text("Done").assertIsNotEnabled()
+            tapLabel("Sunday")
+            tapLabel("Tuesday")
+            tap("Done")
+        }
+        assertEquals(Repeat.Days(listOf(Weekday.TUE, Weekday.SUN)), fake.rule("gym").repeat)
+        assertShown("Tue, Sun")
+    }
+
+    @Test fun `once on a date in the next month`() {
+        val fake = FakeClockIt().open()
+        with(harness) {
+            tap("Wake up for gym")
+            tap("Days")
+            tap("Once")
+            label("Sat 12 Dec").assertIsNotEnabled()
+            label("Mon 14 Dec").assertIsSelected()
+            label("Previous month").assertIsNotEnabled()
+            tapLabel("Next month")
+            tapLabel("Fri 1 Jan")
+            tap("Done")
+        }
+        assertEquals(Repeat.Once("2027-01-01"), fake.rule("gym").repeat)
+    }
+
+    @Test fun `every month on the last day`() {
+        val fake = FakeClockIt().open()
+        with(harness) {
+            tap("Wake up for gym")
+            tap("Days")
+            tap("Every month")
+            tap("Last day")
+            tap("Done")
+        }
+        assertEquals(Repeat.Monthly(null), fake.rule("gym").repeat)
+    }
+
+    @Test fun `closing the days sheet changes nothing`() {
+        val fake = FakeClockIt().open()
+        with(harness) {
+            tap("Wake up for gym")
+            tap("Days")
+            tap("Every day")
+            back()
+        }
+        assertGone("Chosen days")
+        assertEquals(Repeat.Weekdays, fake.rule("gym").repeat)
+        assertTrue(fake.calls.none { it.startsWith("repeat") })
+    }
+
+    @Test fun `skipping the next alarm and taking it back`() {
+        val fake = FakeClockIt().open()
+        harness.tap("Wake after 8h of sleep")
+        harness.text("Skip next").assertIsOff()
+        harness.tap("Skip next")
+        harness.text("Skip next").assertIsOn()
+        assertShown("Skipping Mon 14 Dec")
+        assertEquals("2026-12-14", fake.rule("sleep").skipDate)
+        harness.tap("Skip next")
+        assertNull(fake.rule("sleep").skipDate)
+    }
+
+    @Test fun `deleting asks first and leads back to Home`() {
+        val fake = FakeClockIt().open()
+        with(harness) {
+            tap("Call the bank")
+            tap("Delete")
+            assertShown("Delete \"Call the bank\"?")
+            tap("Cancel")
+            assertTrue(fake.rules.value.any { it.rule.id == "bank" })
+            tap("Delete")
+            tapLast("Delete")
+        }
+        assertTrue(fake.rules.value.none { it.rule.id == "bank" })
+        assertShown("Alarms and rules")
+        assertGone("Call the bank")
+    }
+
+    @Test fun `a rule the agent deletes while it is open closes`() {
+        val fake = FakeClockIt().open()
+        harness.tap("Call the bank")
+        fake.rules.value = fake.rules.value.filter { it.rule.id != "bank" }
+        compose.waitForIdle()
+        assertShown("Alarms and rules")
+    }
+
+    @Test fun `switching a rule off and on`() {
+        val fake = FakeClockIt().open()
+        val switch = compose.onAllNodes(hasContentDescription("Wake up for gym").and(isToggleable())).onFirst()
+        switch.assertIsOff()
+        assertEquals("Off", switch.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        switch.performClick()
+        compose.waitForIdle()
+        switch.assertIsOn()
+        assertTrue(fake.rule("gym").enabled)
+    }
+
+    @Test fun `a waiting rule shows its prompt, days and delete only`() {
+        FakeClockIt().apply { rules.value = listOf(Design.waiting) }.open()
+        harness.tap(Design.waiting.rule.title)
+        assertShown("Waiting for your agent")
+        assertShown("Your agent hasn't read this yet.")
+        assertShown(Design.waiting.rule.prompt!!)
+        assertShown("Days")
+        assertShown("Delete")
+        assertGone("Skip next")
+        assertEquals(RuleStatus.WAITING, Design.waiting.rule.status)
+    }
+
+    @Test fun `the period menu changes the page`() {
+        val fake = FakeClockIt("2026-12-13T23:20")
+        fake.stored.value = Design.daysForWeek()
+        fake.open(Start.ScreenTime)
+        assertShown("Today by hour")
+        harness.tap("Today")
+        assertShown("1Y")
+        harness.tap("This week")
+        assertGone("1Y")
+        assertShown("Daily average")
+        assertShown("34h 00m in total")
+        assertShown("6% under last week")
+        harness.recreate()
+        assertShown("34h 00m in total")
+    }
+
+    @Test fun `correcting a sorted block`() {
+        val fake = FakeClockIt("2026-12-13T22:07").apply { sorted.value = Design.routines() }.open(Start.Routine)
+        with(harness) {
+            tap("Morning on phone")
+            text("Personal").assertIsDisplayed()
+            tap("Productive")
+            tap("Save")
+        }
+        assertEquals("correct 2026-12-13 Morning on phone PRODUCTIVE", fake.calls.last())
+        assertGone("Counts as")
+    }
+
+    @Test fun `saying what an unlogged stretch was`() {
+        val fake = FakeClockIt("2026-12-13T22:07").apply { sorted.value = Design.routines() }.open(Start.Routine)
+        with(harness) {
+            tap("Not logged")
+            text("Save").assertIsNotEnabled()
+            compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Walk with Sam")
+            text("Save").assertIsNotEnabled()
+            tapLast("Personal")
+            tap("Save")
+        }
+        assertEquals("correct 2026-12-13 Walk with Sam PERSONAL", fake.calls.last())
+    }
+
+    @Test fun `an unsorted day has no totals, only what was measured`() {
+        FakeClockIt("2026-12-13T22:07").apply { raw = Design::rawDay }.open(Start.Routine)
+        assertShown("Waiting for your agent")
+        assertShown("WhatsApp 11m · YouTube 9m · Chrome 4m")
+        assertShown("Laptop")
+        assertShown("Gym")
+        assertGone("Productive")
+        assertGone("Wasted")
+    }
+
+    @Test fun `statistics say how many days are sorted, and when none is`() {
+        val fake = FakeClockIt("2026-12-13T22:07")
+        val (facts, routines) = Design.statistics()
+        fake.stored.value = facts
+        fake.sorted.value = routines
+        fake.open(Start.Routine)
+        harness.tapLabel("Statistics")
+        assertShown("7 days sorted")
+        assertShown("14 of 17")
+        assertGone("Sleep")
+        assertGone("In bed")
+        harness.tapLabel("Previous period")
+        assertShown("30 Nov – 6 Dec")
+        fake.sorted.value = emptyMap()
+        compose.waitForIdle()
+        assertShown("No sorted days yet")
+    }
+
+    @Test fun `connecting from the first page to Home`() {
+        val fake = FakeClockIt("2026-12-13T21:05")
+        fake.connection.value = Connection()
+        fake.open(Start.Connect)
+        with(harness) {
+            tap("Get started")
+            tapLast("Deploy to Cloudflare")
+            assertEquals("open $DEPLOY_URL", fake.calls.last())
+            text("Pair phone").assertIsNotEnabled()
+            label("Server address").performTextReplacement("https://clockit.alex.workers.dev")
+            label("Pairing code").performTextInput("48 29x13")
+            fake.connection.value = Connection(Connection.State.NOT_PAIRED, "https://clockit.alex.workers.dev")
+            tap("Pair phone")
+            assertEquals("pair https://clockit.alex.workers.dev 482913", fake.calls.last { it.startsWith("pair") })
+            assertShown("Phone paired with clockit.alex.workers.dev")
+            assertShown("https://clockit.alex.workers.dev/mcp")
+            tapLabel("Copy the connector URL")
+            assertShown("Waiting for your agent to connect")
+            fake.connection.value = fake.connection.value.copy(agentConnected = true)
+            compose.waitForIdle()
+            assertShown("Your agent is connected")
+            tap("I've added it")
+            assertShown("You're all set")
+            tap("Allow exact alarms")
+            tap("Go to Home")
+        }
+        assertShown("Alarms and rules")
+    }
+
+    @Test fun `every pairing problem says what to do`() {
+        val fake = FakeClockIt("2026-12-13T21:05")
+        fake.connection.value = fake.connection.value.copy(state = Connection.State.NOT_PAIRED)
+        fake.open(Start.Connect)
+        val texts = mapOf(
+            PairResult.BAD_ADDRESS to "That isn't a web address",
+            PairResult.NOT_HTTPS to "has to start with https://",
+            PairResult.UNREACHABLE to "Can't reach the server",
+            PairResult.NOT_CLOCKIT to "no ClockIt server at this address",
+            PairResult.BAD_CODE to "wrong or has expired",
+            PairResult.LOCKED to "Too many wrong codes",
+            PairResult.SERVER_TOO_NEW to "Update the app",
+        )
+        with(harness) {
+            tap("Get started")
+            tap("I already have a server")
+            tap("Continue")
+            label("Pairing code").performTextInput("482913")
+            for ((result, text) in texts) {
+                fake.pairResult = result
+                tap("Pair phone")
+                assertShown(text)
+            }
+        }
+        assertEquals(PairResult.entries.size - 1, texts.size)
+        assertGone("Connect your agent")
+    }
+
+    @Test fun `a phone that isn't paired any more can pair again, and its rules stay`() {
+        val fake = FakeClockIt()
+        fake.connection.value = fake.connection.value.copy(state = Connection.State.REJECTED)
+        fake.open()
+        assertShown("This phone isn't paired any more")
+        assertShown("Wake after 8h of sleep")
+        with(harness) {
+            tap("Pair again")
+            label("Pairing code").performTextInput("482913")
+            tap("Pair phone")
+        }
+        assertShown("Alarms and rules")
+        assertGone("isn't paired any more")
+    }
+
+    @Test fun `a missing permission shows on Home and asks`() {
+        val fake = FakeClockIt()
+        fake.permissions.value += Permission.NOTIFICATIONS to false
+        fake.open()
+        assertShown("Alarms may not ring")
+        harness.tap("Allow notifications")
+        assertEquals("ask NOTIFICATIONS", fake.calls.last())
+    }
+
+    @Test fun `settings`() {
+        val fake = FakeClockIt().open()
+        with(harness) {
+            tapLabel("Settings")
+            tap("Ocean")
+            assertEquals(Accent.OCEAN, fake.look.value.accent)
+            tap("Dark")
+            assertEquals(Theme.DARK, fake.look.value.theme)
+            tap("Weekly screen time report")
+            assertTrue(fake.settings.value.weeklyReport)
+            tap("Check calendar")
+            tapLabel("Later hour, 23")
+            tapLabel("Earlier minutes, 45")
+            tap("Save")
+            assertEquals("23:45", fake.settings.value.calendarCheck)
+            tap("Check calendar")
+            tap("Turn off")
+            assertNull(fake.settings.value.calendarCheck)
+            tap("Battery optimisation")
+        }
+        assertEquals("ask BATTERY", fake.calls.last())
+    }
+
+    @Test fun `the alarm page`() {
+        var pressed = ""
+        harness.show {
+            RingingScreen(Ringing(listOf("Wake up", "Call home"), null, 5, 1), Design.at("2026-12-14T07:12"), onDismiss = { pressed = "dismiss" }, onSnooze = { pressed = "snooze" })
+        }
+        assertShown("07:12")
+        assertShown("Wake up")
+        assertShown("Call home")
+        assertShown("Stops by itself after 1 minute")
+        harness.tap("Snooze 5 min")
+        assertEquals("snooze", pressed)
+        harness.tap("Dismiss")
+        assertEquals("dismiss", pressed)
+    }
+}
