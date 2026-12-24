@@ -161,6 +161,24 @@ describe("rules", () => {
     expect((await use(access_token, "list_rules")).text).toContain("nothing will show");
   });
 
+  it("says when alarms make no sound and reminders are turned off", async () => {
+    const { key } = await pairPhone();
+    const { access_token } = await agent();
+    const reminder = { ...ALARM, how: { type: "notify" } };
+    await sync(key, [], hello({ permissions: { notifications: true, alarm_sound: true, reminders: true } }));
+    for (const rule of [ALARM, reminder]) expect((await use(access_token, "create_rule", rule)).data.rule.problem).toBe(null);
+    expect((await use(access_token, "get_status")).text).not.toContain("vibrate");
+
+    await sync(key, [], hello({ permissions: { notifications: true, calendar: false, alarm_sound: false, reminders: false } }));
+    expect((await use(access_token, "create_rule", ALARM)).text).toContain("They only vibrate. The owner can change that in the phone's sound settings.");
+    expect((await use(access_token, "create_rule", reminder)).text).toContain("turned off reminders from ClockIt in Android's notification settings");
+    const status = await use(access_token, "get_status");
+    expect(status.text).toContain("Alarms make no sound right now");
+    expect(status.text).toContain("Reminders don't show");
+    expect(status.text).toMatch(/Missing permissions[^\n]*: Calendar \([^\n]*\)\.\n/);
+    expect(status.data.phone.missing_permissions).toEqual(["calendar", "alarm_sound", "reminders"]);
+  });
+
   it("doesn't take an old report for the next time", async () => {
     const { key } = await pairPhone();
     const first = (await agent()).access_token;

@@ -72,6 +72,12 @@ function problemOf(hub: Hub, rule: Rule): string | null {
     const effect = rule.how?.type === "alarm" ? "this alarm has no screen to stop or snooze it" : "nothing will show";
     return `But the phone doesn't let ClockIt show notifications, so ${effect}. The owner can allow it in ClockIt's settings on the phone.`;
   }
+  if (!allowed(hub, "alarm_sound") && rule.how?.type === "alarm") {
+    return "But alarms make no sound right now: the phone's alarm volume is off, or Do Not Disturb blocks them. They only vibrate. The owner can change that in the phone's sound settings.";
+  }
+  if (!allowed(hub, "reminders") && rule.how?.type === "notify") {
+    return "But the owner has turned off reminders from ClockIt in Android's notification settings, so nothing will show.";
+  }
   if (rule.when?.type === "interval" && rule.when.during === "laptop" && !laptopsOf(hub).length) {
     return "But no laptop is connected to ClockIt, so this never goes off. The owner can add one at /setup on this server.";
   }
@@ -323,6 +329,11 @@ const PERMISSIONS: Record<string, string> = {
   calendar: "Calendar (without it: no alarms before the first event)",
   battery: "Ignoring battery optimisation (without it: changes may arrive late)",
 };
+/** Reported with the permissions, but changed in Android's own settings. */
+const SETTINGS: Record<string, string> = {
+  alarm_sound: "Alarms make no sound right now, because the phone's alarm volume is off or Do Not Disturb blocks them. They only vibrate. The owner can change that in the phone's sound settings.",
+  reminders: "Reminders don't show, because the owner has turned them off in Android's notification settings for ClockIt.",
+};
 
 const getStatus = tool({
   name: "get_status",
@@ -337,6 +348,7 @@ const getStatus = tool({
     const online = hub.phoneOnline;
     const permissions = hub.db.get<Record<string, boolean>>("permissions") ?? {};
     const missing = Object.keys(permissions).filter((name) => !permissions[name]);
+    const toAllow = missing.filter((name) => !(name in SETTINGS));
     const laptops = laptopsOf(hub).map(({ name, last_seen }) => ({ name, last_seen: clockOf(hub, last_seen) }));
     const alarms = hub.rules.all().filter((rule) => rule.enabled && rule.how?.type === "alarm");
     const next = alarms
@@ -362,7 +374,8 @@ const getStatus = tool({
       text: lines(
         `It is ${plainTime(now, hub.zone)} (${local}) in ${hub.zone}.${hub.db.get("zone") ? "" : " The phone hasn't said its time zone yet, so this is UTC."}`,
         phoneText,
-        missing.length > 0 && `Missing permissions, which the owner can allow in ClockIt's settings on the phone: ${missing.map((name) => PERMISSIONS[name] ?? name).join("; ")}.`,
+        toAllow.length > 0 && `Missing permissions, which the owner can allow in ClockIt's settings on the phone: ${toAllow.map((name) => PERMISSIONS[name] ?? name).join("; ")}.`,
+        missing.flatMap((name) => SETTINGS[name] ?? []),
         laptops.length > 0 && `Laptops: ${laptops.map((laptop) => `${laptop.name} (last seen ${laptop.last_seen ?? "never"})`).join(", ")}.`,
         next ? `Next alarm: "${next.title}", ${plainTime(next.at, hub.zone)}${online ? "" : ", as of the phone's last contact"}.` : phone && !unknown.length && "No alarm is coming up.",
         phone && unknown.length > 0 && `The phone hasn't said when ${unknown.length === 1 ? "this alarm goes" : "these alarms go"} off next: ${unknown.map((rule) => `"${rule.title}"`).join(", ")}.`,
