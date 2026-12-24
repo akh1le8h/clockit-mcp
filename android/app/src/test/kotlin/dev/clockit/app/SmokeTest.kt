@@ -53,7 +53,7 @@ class SmokeTest {
         graph.store.dao.putArmed(listOf(graph.store.dao.armed("r_1")!!.copy(date = now.toLocalDate().toString(), at = System.currentTimeMillis())))
         AlarmReceiver().onReceive(app, AlarmReceiver.intent(app, Slot.Rule("r_1"), payload))
         eventually("rings") { graph.ringer.ringing.isNotEmpty() }
-        assertEquals(RingService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+        eventually("keeps ringing in a service") { shadowOf(app).peekNextStartedService()?.component?.className == RingService::class.java.name }
 
         val service = Robolectric.buildService(RingService::class.java).create().startCommand(0, 1)
         assertEquals(Notifications.RINGING, shadowOf(service.get()).lastForegroundNotificationId)

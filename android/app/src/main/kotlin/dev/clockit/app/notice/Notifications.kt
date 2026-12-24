@@ -3,7 +3,6 @@ package dev.clockit.app.notice
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -133,7 +132,7 @@ class Notifications(private val context: Context) : Notices {
 
     // Reminders
 
-    override fun remind(payload: Payload, dismissible: Boolean) {
+    override fun remind(payload: Payload) {
         val intent = Intents.put(
             Intent(context, ActionReceiver::class.java).setAction(ActionReceiver.REMINDER_DISMISSED)
                 .setData(Intents.uri(dev.clockit.app.alarm.Slot.Nag(payload.ruleId))),
@@ -153,7 +152,7 @@ class Notifications(private val context: Context) : Notices {
                 .setAutoCancel(false)
                 .setContentIntent(MainActivity.pending(context, MainActivity.OPEN_RULE, payload.ruleId))
                 .setDeleteIntent(dismissed)
-                .apply { if (dismissible) addAction(0, context.getString(R.string.dismiss), dismissed) }
+                .addAction(0, context.getString(R.string.dismiss), dismissed)
                 .build(),
         )
     }
@@ -195,9 +194,6 @@ class Notifications(private val context: Context) : Notices {
         .build()
 
     fun updateConnection(connected: Boolean) = show(null, CONNECTION, connection(connected))
-
-    fun channelsBlocked(): Boolean =
-        context.getSystemService(NotificationManager::class.java).getNotificationChannel(CH_RINGING)?.importance == NotificationManager.IMPORTANCE_NONE
 
     companion object {
         const val RINGING = 1

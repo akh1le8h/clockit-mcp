@@ -108,7 +108,7 @@ class SystemTest {
         assertTrue(alarms.exactAllowed())
         alarms.ring(Slot.Snooze, 5_000, payload)
         assertNotNull(shadowOf(manager).scheduledAlarms.single().alarmClockInfo)
-        Notifications(context()).remind(payload.copy(rings = false, message = "Hello"), true)
+        Notifications(context()).remind(payload.copy(rings = false, message = "Hello"))
         val shown = shadowOf(context().getSystemService(NotificationManager::class.java)).allNotifications.single()
         assertEquals("Hello", shown.extras.getString(Notification.EXTRA_TEXT))
         assertNotNull(shown.deleteIntent)

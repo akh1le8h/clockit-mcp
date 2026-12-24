@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -190,7 +189,6 @@ class Store(private val db: RingDb, private val now: () -> Long) {
         private val random = SecureRandom()
 
         fun parse(json: String): JsonObject = Json.parseToJsonElement(json).jsonObject
-        fun text(value: String?) = JsonPrimitive(value)
 
         fun newId(prefix: String): String {
             val letters = "abcdefghijkmnpqrstuvwxyz23456789"

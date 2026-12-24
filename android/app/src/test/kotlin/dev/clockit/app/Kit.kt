@@ -74,7 +74,7 @@ class FakeNotices : Notices {
     val missed = ArrayList<String>()
     val late = ArrayList<String>()
     var snoozed: List<Ring> = emptyList()
-    override fun remind(payload: Payload, dismissible: Boolean) { shown += payload }
+    override fun remind(payload: Payload) { shown += payload }
     override fun clear(ruleId: String) { cleared += ruleId }
     override fun snoozed(rings: List<Ring>) { snoozed = rings }
     override fun missed(title: String, at: Long) { missed += title }

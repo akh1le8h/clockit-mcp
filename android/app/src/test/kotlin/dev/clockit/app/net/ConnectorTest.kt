@@ -144,7 +144,7 @@ class ConnectorTest {
         val second = expect(Line())
         connector.start()
         eventually("connected") { connector.connected.value }
-        first.socket!!.cancel()
+        first.socket!!.close(1011, "broke")
         eventually("connected again") { second.types().contains("armed") && connector.connected.value }
     }
 

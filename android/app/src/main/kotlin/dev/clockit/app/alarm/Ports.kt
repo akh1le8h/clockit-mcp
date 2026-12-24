@@ -77,7 +77,7 @@ interface Ringer {
 
 /** Shows the notifications that rules lead to. */
 interface Notices {
-    fun remind(payload: Payload, dismissible: Boolean)
+    fun remind(payload: Payload)
     fun clear(ruleId: String)
     fun snoozed(rings: List<Ring>)
     fun missed(title: String, at: Long)

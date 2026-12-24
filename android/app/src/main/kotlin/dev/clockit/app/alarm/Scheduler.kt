@@ -333,7 +333,7 @@ class Scheduler(
                 }
             }
         }
-        if (payload.rings) ringer.ring(dao.rings().filter { !it.snoozed }) else notices.remind(payload, true)
+        if (payload.rings) ringer.ring(dao.rings().filter { !it.snoozed }) else notices.remind(payload)
     }
 
     // Repeating notifications
@@ -367,7 +367,7 @@ class Scheduler(
                 Nagging.Step.PASS -> dao.putNag(Nagging.after(nag, now))
                 Nagging.Step.SHOW -> {
                     dao.putNag(Nagging.after(nag, now).copy(shownAt = now))
-                    notices.remind(Payload.of(nag), true)
+                    notices.remind(Payload.of(nag))
                 }
             }
         }
@@ -485,7 +485,7 @@ class Scheduler(
         }
         if (!done) {
             val ring = ring(payload)
-            if (!payload.rings) notices.remind(payload, true)
+            if (!payload.rings) notices.remind(payload)
             else if (ringer.ringing.none { it.key == ring.key }) ringer.ring(ringer.ringing + ring)
             withTimeoutOrNull(patience) { attempt("Noting down an alarm") { forget() } }
         }
