@@ -207,6 +207,18 @@ describe("hello", () => {
     expect(types(await sync(key, []))).not.toContain("routine");
   });
 
+  it("brings a routine again when the answer that had it was lost", async () => {
+    const { key } = await pairPhone();
+    await sync(key, []);
+    travel(5 * MINUTE);
+    const { access_token } = await agent();
+    await use(access_token, "save_routine", { date: "2026-12-13", blocks: [{ from: "13:00", to: "14:00", title: "Lunch", kind: "meal" }] });
+    travel(10 * MINUTE);
+    await sync(key, []); // never arrives
+    travel(15 * MINUTE);
+    expect(types(await sync(key, []))).toContain("routine");
+  });
+
   it("brings a routine that was sent into a dead connection", async () => {
     const { key } = await pairPhone();
     const phone = await connect(key);
@@ -216,7 +228,7 @@ describe("hello", () => {
     const { access_token } = await agent();
     await use(access_token, "save_routine", { date: "2026-12-13", blocks: [{ from: "13:00", to: "14:00", title: "Lunch", kind: "meal" }] });
     // Only now does anyone notice that the connection is gone.
-    travel(20 * MINUTE);
+    travel(40 * MINUTE);
     phone.socket.close(1000);
     await until(() => phone.closed !== null);
     travel(MINUTE);

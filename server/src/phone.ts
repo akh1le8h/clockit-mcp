@@ -98,8 +98,8 @@ function snapshot(hub: Hub, phone: Device, line: Line, rev: unknown): void {
   line.send({ type: "settings", settings: settingsOf(hub) });
   line.send(hub.status());
   line.send(laptopMessage(hub));
-  // What was sent just before the last connection broke may not have arrived, so go back a little further.
-  const since = phone.last_seen === null ? 0 : phone.last_seen - 5 * MINUTE;
+  // The last answer may not have arrived. So go back further than the 15 minutes between two syncs without a socket.
+  const since = phone.last_seen === null ? 0 : phone.last_seen - 20 * MINUTE;
   for (const { date, routine } of routinesChanged(hub, addDays(hub.today, -13), since)) line.send(routineMessage(date, routine));
 }
 
