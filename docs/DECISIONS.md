@@ -47,6 +47,26 @@ Choices made while building, so nobody has to guess why. Newest at the bottom of
 - Tapping a routine block opens a sheet to correct its category. The design has no screen for it, so it uses the design's bottom sheet and radio rows.
 - Before a day is sorted, the totals card says it's waiting for the agent. The design only shows sorted days.
 
+## Phone
+
+How `android/app` reads the places the contract leaves open.
+
+- **An alarm stays noted as armed until it has been dealt with.** After a crash, a reboot or a change of time, a time in the past goes off at once, and only then is it decided whether it rings (up to 10 minutes late) or was missed.
+- **If anything fails or hangs for 12 seconds while an alarm is being dealt with, it rings** with what the system alarm itself carries: title, snooze time and length.
+- **What ringing needs is in storage that opens before the first unlock**: rules, activity, and event times without their titles. Day facts, routines, event titles and the device key stay in the usual storage.
+- **Phone use isn't known between a reboot and the first unlock.** The phone then uses what it last read, at most a few hours old, usually minutes.
+- **A one-time rule that is over** is reported as `finished`, and the server turns it off. The app shows it as off right away. It doesn't send an op for it, because one that arrives late could turn off a rule the agent has set again.
+- **An alarm moved to a later time on a day on which it already rang** rings again that day. Sleep and event rules don't: one wake a day.
+- **A one-time rule that arrives after its time** is reported as `missed` with the reason `too_late`, and a sync problem says so.
+- **Two alarms that ring together** use the shorter snooze and the longer ringing time.
+- **In a phone call** an alarm vibrates and is only just audible, and goes on in full after the call.
+- **Locking the phone ends an `until: phone_locked` reminder even if the phone is in use again** when the reminder would come back. Quiet times pass over a repetition, they don't end it.
+- **A rule that counts phone use** is looked at again at the earliest moment it could be due. That replaces a service that watches the screen.
+- **Calendars hidden in the calendar app don't count.**
+- **On Android 8** there are no lock events, so the first app after a break counts as an unlock. On a phone without a lock screen, the screen going on and off counts.
+- **Unpairing asks whether to keep the rules.** Pairing with another server replaces them.
+- **Redirects aren't followed**, so the device key goes to the owner's server and nowhere else.
+
 ## Building
 
 - The app is compiled and tested in GitHub Actions. The debug APK is signed with a key made for that build, because a signing key doesn't belong in a public repository. An APK from a later run therefore can't be installed over an earlier one unless the repository has a signing key in its secrets (see the README).

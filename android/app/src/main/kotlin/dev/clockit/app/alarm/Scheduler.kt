@@ -21,10 +21,11 @@ import dev.clockit.core.ToServer
 import dev.clockit.core.Until
 import dev.clockit.core.When
 import dev.clockit.core.World
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -135,9 +136,8 @@ class Scheduler(
             val at = next.at?.let { if (it <= now) now + 60_000 else it }
             val note = next.note ?: NO_EXACT.takeIf { at != null && rule.how !is How.Mute && !alarms.exactAllowed() }
             Armed(rule.id, rule.version, at, next.date?.toString(), note, if (at == null) check(rule, next, world) else null)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Throwable) {
+            currentCoroutineContext().ensureActive()
             broken(rule, before, now, e)
         }
     }
@@ -223,7 +223,7 @@ class Scheduler(
     suspend fun startOver() {
         lock.withLock {
             // Also what an earlier process set and this one doesn't know about.
-            dao.armed().forEach { set.getOrPut(Slot.Rule(it.ruleId)) { 0L to null } }
+            for (row in dao.armed()) set.putIfAbsent(Slot.Rule(row.ruleId), 0L to null)
             set.replaceAll { _, value -> 0L to value.second }
             rearmLocked()
         }

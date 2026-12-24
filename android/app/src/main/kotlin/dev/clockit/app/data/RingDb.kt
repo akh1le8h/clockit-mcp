@@ -111,6 +111,7 @@ interface RingDao {
 
     @Query("SELECT * FROM done") suspend fun done(): List<Done>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putDone(done: List<Done>)
+    @Query("DELETE FROM done WHERE ruleId = :id") suspend fun deleteDone(id: String)
     @Query("DELETE FROM done WHERE date < :date") suspend fun pruneDone(date: String)
 
     @Query("SELECT * FROM count_from") suspend fun counts(): List<CountFrom>

@@ -73,7 +73,7 @@ class Graph(private val context: Context) {
     val days by lazy { DayKeeper(history, store, device, usage::events, usage::ignored, usage::name) }
     private val http by lazy { Http.client() }
     private val sync by lazy {
-        Sync(store, history, prefs, scheduler, days, calendar::read, permissions::forServer, device, BuildConfig.VERSION_NAME)
+        Sync(store, history, prefs, scheduler, days, calendar::read, permissions::forServer, device, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
     }
     val connector by lazy { Connector(http, prefs, sync, scheduler.changes, scope, onTooOld = notifications::tooOld) }
     val pairing by lazy { Pairing(http, phoneName(), BuildConfig.VERSION_NAME, BuildConfig.DEBUG) }

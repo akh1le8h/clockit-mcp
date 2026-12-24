@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.clockit.app.phone.Permissions
@@ -42,7 +44,7 @@ class MainActivity : ComponentActivity(), Screen {
     private var keepRules by mutableStateOf<CompletableDeferred<Boolean>?>(null)
     private var asked: Permission? = null
 
-    private val dialog = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    private val dialog: ActivityResultLauncher<String> = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val permission = asked ?: return@registerForActivityResult
         asked = null
         // After two refusals Android shows no dialog any more. Then only the settings screen helps.
@@ -160,7 +162,8 @@ class MainActivity : ComponentActivity(), Screen {
     /** Anybody can put a link on a page or a poster, so the owner decides, and sees which server it is. */
     @Composable
     private fun PairDialog(link: PairLink) {
-        val current = graph.clockIt.connection.value.server
+        val connection by graph.clockIt.connection.collectAsStateWithLifecycle()
+        val current = connection.server
         val text = stringResource(R.string.pair_text, link.server) +
             if (current != null && current != link.server) "\n\n" + stringResource(R.string.pair_replaces, current) else ""
         AlertDialog(

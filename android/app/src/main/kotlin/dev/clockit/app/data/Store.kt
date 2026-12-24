@@ -7,6 +7,7 @@ import dev.clockit.core.Interval
 import dev.clockit.core.Rule
 import dev.clockit.core.Settings
 import dev.clockit.core.ToServer
+import dev.clockit.core.When
 import dev.clockit.core.Wire
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -43,12 +44,21 @@ class Store(private val db: RingDb, private val now: () -> Long) {
 
     suspend fun rev(): Long = dao.meta(REV)?.toLongOrNull() ?: 0
 
+    /** For hello. An older app may have dropped fields it didn't know, so after an update the rules are fetched anew. */
+    suspend fun revFor(build: Int): Long = if (dao.meta(RULES_BY) == build.toString()) rev() else 0
+
     /** Takes a new list from the server. Gives back the ids of the rules that are new or changed. */
-    suspend fun replaceRules(rev: Long, rules: List<Rule>): Set<String> = db.withTransaction {
-        val before = dao.rules().mapNotNull(::read).associate { it.id to it.version }
+    suspend fun replaceRules(rev: Long, rules: List<Rule>, build: Int = 0): Set<String> = db.withTransaction {
+        val before = dao.rules().mapNotNull(::read).associateBy { it.id }
         write(rules)
         dao.putMeta(Meta(REV, rev.toString()))
-        rules.filter { before[it.id] != it.version }.map { it.id }.toSet()
+        dao.putMeta(Meta(RULES_BY, build.toString()))
+        for (rule in rules) {
+            // Moved from 07:00 to 21:00 after it rang: it rings tonight as well. A sleep or event rule wakes once a day, however often it's changed.
+            val old = before[rule.id] ?: continue
+            if (rule.`when` is When.Time && rule.`when` != old.`when`) dao.deleteDone(rule.id)
+        }
+        rules.filter { before[it.id]?.version != it.version }.map { it.id }.toSet()
     }
 
     private suspend fun write(rules: List<Rule>) {
@@ -172,6 +182,7 @@ class Store(private val db: RingDb, private val now: () -> Long) {
     companion object {
         private const val PAIRED = "paired"
         private const val REV = "rev"
+        private const val RULES_BY = "rules_by"
         private const val SETTINGS = "settings"
         private const val USAGE = "usage"
         private const val CALENDAR = "calendar"

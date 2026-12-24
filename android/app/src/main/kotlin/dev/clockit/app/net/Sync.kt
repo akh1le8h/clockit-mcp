@@ -31,6 +31,7 @@ class Sync(
     private val permissions: () -> Map<String, Boolean>,
     private val device: Device,
     private val appVersion: String,
+    private val build: Int,
     private val onSettings: suspend () -> Unit = {},
 ) {
     /** What one connection has already carried. */
@@ -43,7 +44,7 @@ class Sync(
             internal set
     }
 
-    suspend fun hello(): String = Wire.encode(ToServer.Hello(appVersion, store.rev(), device.zone().id, permissions()))
+    suspend fun hello(): String = Wire.encode(ToServer.Hello(appVersion, store.revFor(build), device.zone().id, permissions()))
 
     /** Everything that waits and hasn't been sent on this connection yet. */
     suspend fun waiting(session: Session): List<String> = buildList {
@@ -91,7 +92,7 @@ class Sync(
                 when (message) {
                     is ToPhone.Welcome -> session.greeted = true
                     is ToPhone.Rules -> {
-                        arrived += store.replaceRules(message.rev, message.rules)
+                        arrived += store.replaceRules(message.rev, message.rules, build)
                         rearm = true
                     }
                     is ToPhone.SettingsChanged -> {

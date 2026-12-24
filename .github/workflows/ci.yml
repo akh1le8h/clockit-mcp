@@ -78,13 +78,12 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       # Every version of the database is kept in the repository, so that updates can be tested against it.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: room-schemas
-          path: android/app/schemas
       - name: Database schemas are committed
         if: ${{ !cancelled() }}
-        run: test -z "$(git status --porcelain android/app/schemas)" || { git status --porcelain android/app/schemas; echo "::error::Commit the files in the room-schemas artifact"; exit 1; }
+        run: |
+          new=$(git status --porcelain -uall android/app/schemas | cut -c4-)
+          for file in $new; do echo "=== $file"; cat "$file"; echo; done
+          test -z "$new" || { echo "::error::Commit the files printed above"; exit 1; }
       - name: Unit tests
         if: ${{ !cancelled() }}
         working-directory: android
