@@ -25,6 +25,7 @@
 
     <!-- Connecting -->
     <string name="get_started">Get started</string>
+    <string name="look_around">Look around first</string>
     <string name="takes_5_minutes">Takes about 5 minutes</string>
     <string name="welcome_text">Your alarms, routines and screen time, run by your own AI agent.</string>
     <string name="point_server">Your own server</string>
@@ -71,6 +72,7 @@
     <string name="agent_step_2">Add a custom connector and paste the URL</string>
     <string name="agent_step_3">Sign in with your owner password, then tap Allow</string>
     <string name="waiting_for_agent_to_connect">Waiting for your agent to connect…</string>
+    <string name="do_later">Do this later</string>
     <string name="agent_connected">Your agent is connected</string>
     <string name="added_it">I\'ve added it</string>
     <string name="all_set">You\'re all set</string>
@@ -110,6 +112,8 @@
     <string name="sync_now">Sync now</string>
     <string name="rejected_title">This phone isn\'t paired any more</string>
     <string name="rejected_text">Your server no longer knows this phone. Your alarms keep working, but changes from your agent don\'t arrive.</string>
+    <string name="not_connected_text">Your agent sets the alarms. Until then you can look around, see your screen time and write down what you want.</string>
+    <string name="connect">Connect</string>
     <string name="pair_again">Pair again</string>
     <string name="alarm_volume_off">Alarm volume is off</string>
     <string name="alarm_volume_off_text">Alarms only vibrate</string>
@@ -132,6 +136,7 @@
 
     <!-- Rules -->
     <string name="new_rule">New rule</string>
+    <string name="new_rule_note_unpaired">This won\'t start by itself. Your agent reads it once it\'s connected.</string>
     <string name="new_rule_note">This won\'t start by itself. Tell your agent or set up a scheduled check.</string>
     <string name="add_your_prompt">Add your prompt</string>
     <string name="save_rule">Save rule</string>
@@ -307,6 +312,7 @@
     <string name="laptop_helper">Laptop helper</string>
     <string name="no_laptop">Not set up</string>
     <string name="and_more">%1$d more</string>
+    <string name="connect_agent_settings_text">Set up your server first</string>
     <string name="pair_agent_again">Pair with your agent again</string>
     <string name="pair_agent_again_text">Shows the URL and the steps</string>
     <string name="last_synced">Last synced %1$s</string>

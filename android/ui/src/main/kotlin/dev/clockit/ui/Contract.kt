@@ -21,6 +21,8 @@ interface ClockIt {
     val now: StateFlow<Long>
     val look: StateFlow<Look>
     val connection: StateFlow<Connection>
+    /** Whether the owner has been past the welcome page. From then on the app opens on Home, connected or not. */
+    val welcomed: StateFlow<Boolean>
     val rules: StateFlow<List<RuleRow>>
     /** End of the last activity, only while the owner counts as asleep. */
     val asleepSince: StateFlow<Long?>
@@ -44,6 +46,7 @@ interface ClockIt {
     suspend fun deleteRule(id: String)
     suspend fun setSettings(settings: Settings)
     suspend fun setLook(look: Look)
+    suspend fun setWelcomed()
     suspend fun correctRoutine(date: LocalDate, from: Long, to: Long, title: String, category: Category)
     suspend fun refresh()
 

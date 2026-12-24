@@ -67,7 +67,9 @@ In some countries Android asks for extra steps before it installs apps from deve
 
 ### 4. Pair the phone
 
-Open ClockIt and scan the QR code, or type the server address and the 6-digit code. A server has one phone at a time. Pairing another replaces the first.
+Open ClockIt, tap **Get started** and scan the QR code, or type the server address and the 6-digit code. A server has one phone at a time. Pairing another replaces the first.
+
+You can also tap **Look around first** and connect later from Home. Alarms need the server and your agent, but screen time works without them. What you write down in the app waits until your agent is connected.
 
 ### 5. Connect your agent
 

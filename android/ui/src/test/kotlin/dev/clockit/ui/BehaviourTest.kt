@@ -296,6 +296,58 @@ class BehaviourTest {
         assertShown("Alarms and rules")
     }
 
+    @Test fun `looking around without connecting, and connecting later from Home`() {
+        val fake = FakeClockIt("2026-12-13T21:05")
+        fake.connection.value = Connection()
+        fake.rules.value = emptyList()
+        with(harness) {
+            app(fake, start = null)
+            tap("Look around first")
+            assertShown("Alarms and rules")
+            assertShown("Not paired")
+            assertTrue(fake.welcomed.value)
+            tapLabel("New rule")
+            assertShown("Your agent reads it once it's connected")
+            label("Add your prompt").performTextInput("Wake me at 7")
+            tap("Save rule")
+            assertShown("Waiting for your agent")
+            tap("Screen time")
+            tap("Routine")
+            tap("Home")
+            tapLast("Connect")
+            assertShown("Set up your server")
+            tap("I already have a server")
+            tap("Continue")
+            label("Server address").performTextReplacement("https://clockit.alex.workers.dev")
+            label("Pairing code").performTextInput("482913")
+            tap("Pair phone")
+            assertShown("Connect your agent")
+            tap("Do this later")
+            assertShown("You're all set")
+            tap("Go to Home")
+        }
+        assertShown("Wake me at 7")
+        assertGone("Not paired")
+        assertGone("Until then you can look around")
+    }
+
+    @Test fun `the first time, the app opens on the welcome page`() {
+        val fake = FakeClockIt()
+        fake.connection.value = Connection()
+        harness.app(fake, start = null)
+        assertShown("Get started")
+        assertGone("Alarms and rules")
+    }
+
+    @Test fun `whoever has been on Home once isn't sent back to the welcome page`() {
+        val fake = FakeClockIt()
+        fake.connection.value = Connection()
+        fake.welcomed.value = true
+        harness.app(fake, start = null)
+        assertShown("Alarms and rules")
+        assertGone("Get started")
+    }
+
     @Test fun `every pairing problem says what to do`() {
         val fake = FakeClockIt("2026-12-13T21:05")
         fake.connection.value = fake.connection.value.copy(state = Connection.State.NOT_PAIRED)

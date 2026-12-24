@@ -73,6 +73,8 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
 
     override val look: StateFlow<Look> = graph.prefs.look.stateIn(scope, SharingStarted.Eagerly, Look())
 
+    override val welcomed: StateFlow<Boolean> = graph.prefs.welcomed.stateIn(scope, SharingStarted.Eagerly, false)
+
     override val connection: StateFlow<Connection> = combine(graph.prefs.link, graph.connector.connected) { link, connected ->
         Connection(
             state = when {
@@ -93,6 +95,8 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
     suspend fun ready() {
         val paired = graph.prefs.link.first().server != null
         connection.first { (it.server != null) == paired }
+        val past = graph.prefs.welcomed.first()
+        welcomed.first { it || !past }
         look.first()
     }
 
@@ -194,6 +198,7 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
     }
 
     override suspend fun setLook(look: Look) = graph.prefs.setLook(look)
+    override suspend fun setWelcomed() = graph.prefs.setWelcomed()
 
     override suspend fun correctRoutine(date: LocalDate, from: Long, to: Long, title: String, category: Category) {
         val correction = Routine.Correction(Store.newId("c_"), from, to, title.trim(), category, device.now())

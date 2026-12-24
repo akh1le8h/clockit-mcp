@@ -1,5 +1,6 @@
 package dev.clockit.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ internal fun HomeScreen(
     onNewRule: () -> Unit,
     onRule: (String) -> Unit,
     onPair: () -> Unit,
+    onConnect: () -> Unit,
 ) {
     val connection by clockIt.connection.collectAsStateWithLifecycle()
     val rules by clockIt.rules.collectAsStateWithLifecycle()
@@ -58,7 +60,8 @@ internal fun HomeScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Title(stringResource(R.string.app_name), 26)
-                ConnectionLine(connection, now) { act { refresh() } }
+                val unpaired = connection.state == Connection.State.NOT_PAIRED
+                ConnectionLine(connection, now, if (unpaired) R.string.connect else R.string.sync_now) { if (unpaired) onConnect() else act { refresh() } }
             }
             RingButton(R.drawable.ic_settings, stringResource(R.string.settings), onClick = onSettings)
         }
@@ -66,6 +69,12 @@ internal fun HomeScreen(
             Notice(
                 R.drawable.ic_warning, stringResource(R.string.rejected_title), stringResource(R.string.rejected_text), line = colors.warning,
                 action = stringResource(R.string.pair_again), onAction = onPair,
+            )
+        }
+        if (connection.state == Connection.State.NOT_PAIRED) {
+            Notice(
+                R.drawable.ic_agent, stringResource(R.string.connect_agent), stringResource(R.string.not_connected_text),
+                action = stringResource(R.string.connect), onAction = onConnect,
             )
         }
         val missing = missing(permissions, rules)
@@ -136,7 +145,7 @@ private fun missing(permissions: Map<Permission, Boolean>, rules: List<RuleRow>)
 }
 
 @Composable
-private fun ConnectionLine(connection: Connection, now: Long, onSync: () -> Unit) {
+private fun ConnectionLine(connection: Connection, now: Long, @StringRes action: Int, onClick: () -> Unit) {
     val (dot, name) = when (connection.state) {
         Connection.State.CONNECTED -> colors.success to R.string.connected
         Connection.State.OFFLINE -> colors.warning to R.string.offline
@@ -147,7 +156,7 @@ private fun ConnectionLine(connection: Connection, now: Long, onSync: () -> Unit
     Row(
         Modifier
             .clip(RoundedCornerShape(6.dp))
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.sync_now), onClick = onSync)
+            .clickable(role = Role.Button, onClickLabel = stringResource(action), onClick = onClick)
             .padding(end = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,

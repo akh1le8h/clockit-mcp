@@ -47,7 +47,7 @@ internal class Harness(val compose: ComposeTestRule) {
         compose.waitForIdle()
     }
 
-    fun app(fake: FakeClockIt, start: Start = Start.Home, width: Int = 360, height: Int = 800, fontScale: Float = 1f) =
+    fun app(fake: FakeClockIt, start: Start? = Start.Home, width: Int = 360, height: Int = 800, fontScale: Float = 1f) =
         show(width, height, fontScale) { ClockItApp(fake, start, scanner = { _, modifier -> SampleScanner(modifier) }) }
 
     /** Turns the phone, or anything else that makes a new activity from the saved state. */

@@ -86,6 +86,7 @@ How `android/app` reads the places the contract leaves open.
 ## Building
 
 - The app is compiled and tested in GitHub Actions. The debug APK is signed with a key made for that build, because a signing key doesn't belong in a public repository. An APK from a later run therefore can't be installed over an earlier one unless the repository has a signing key in its secrets (see the README).
+- **Deploying from the Actions page runs only by hand**, takes the Cloudflare token from repository secrets, and hides the server's address, because the logs of a public repository are public.
 
 ## Core
 
@@ -120,5 +121,5 @@ How `android/core` reads the places the contract leaves open.
 - **In dark mode the accents are lighter, with dark text on them**, because the light ones are too dim to read there.
 - **Text on a fixed shape** (days in a calendar, tab names, chart labels) grows less than the rest when the phone's text is large. Things side by side move below each other from 130%.
 - **The camera needs a tap first**, since the code can also be typed.
+- **Nobody has to connect to look around.** The welcome page has "Look around first", the agent step has "Do this later", and Home has a card to connect. The design has none of these. The app opens on the welcome page only until the owner has been on Home once. Prompts written before pairing are kept and sent afterwards.
 - **Screens are drawn in tests** (`ScreenshotTest`), and the Screens workflow puts the pictures into an artifact and small copies into its log.
-- **Deploying from the Actions page runs only by hand**, takes the Cloudflare token from repository secrets, and hides the server's address, because the logs of a public repository are public.

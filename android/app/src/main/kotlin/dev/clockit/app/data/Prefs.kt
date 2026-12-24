@@ -48,6 +48,9 @@ class Prefs(private val data: DataStore<Preferences>, private val seal: KeySeal)
 
     suspend fun setLook(look: Look) = put { it[THEME] = look.theme.name; it[ACCENT] = look.accent.name }
 
+    val welcomed: Flow<Boolean> = data.data.map { it[WELCOMED] ?: false }.distinctUntilChanged()
+    suspend fun setWelcomed() { if (!welcomed.first()) put { it[WELCOMED] = true } }
+
     val link: Flow<Link> = data.data.map { p ->
         Link(p[SERVER], p[REJECTED] ?: false, p[LAST_SYNC], status(p[STATUS]))
     }.distinctUntilChanged()
@@ -108,6 +111,7 @@ class Prefs(private val data: DataStore<Preferences>, private val seal: KeySeal)
     private companion object {
         val THEME = stringPreferencesKey("theme")
         val ACCENT = stringPreferencesKey("accent")
+        val WELCOMED = booleanPreferencesKey("welcomed")
         val SERVER = stringPreferencesKey("server")
         val KEY = stringPreferencesKey("key")
         val REJECTED = booleanPreferencesKey("rejected")

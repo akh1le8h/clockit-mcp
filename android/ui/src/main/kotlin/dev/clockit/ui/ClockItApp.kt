@@ -67,10 +67,8 @@ private fun NavHostController.toHome() = navigate(Page.HOME) {
     launchSingleTop = true
 }
 
-private fun NavHostController.holds(page: String) = runCatching { getBackStackEntry(page) }.isSuccess
-
 /**
- * The whole app. [start] null means: Connect while the phone isn't paired, Home otherwise. Put it in an
+ * The whole app. [start] null means Home, but the welcome page the first time. Put it in an
  * edge-to-edge activity and recreate it with another [start] (inside `key`) to follow a tapped notification.
  *
  * [scanner] shows the camera and calls `onCode` with the text of each QR code it sees. It is only shown
@@ -96,7 +94,7 @@ fun ClockItApp(
             Start.ScreenTime -> Page.SCREEN_TIME
             Start.Routine -> Page.ROUTINE
             is Start.Rule -> "rule/" + start.id
-            null -> if (clockIt.connection.value.state == Connection.State.NOT_PAIRED) Page.WELCOME else Page.HOME
+            null -> if (clockIt.connection.value.state == Connection.State.NOT_PAIRED && !clockIt.welcomed.value) Page.WELCOME else Page.HOME
         }
     }
 
@@ -112,30 +110,33 @@ fun ClockItApp(
                 popEnterTransition = { fadeIn(tween(150)) },
                 popExitTransition = { fadeOut(tween(150)) },
             ) {
-                composable(Page.WELCOME) { WelcomeScreen { nav.navigate(Page.SERVER) } }
+                composable(Page.WELCOME) { WelcomeScreen(onNext = { nav.navigate(Page.SERVER) }, onLook = { nav.toHome() }) }
                 composable(Page.SERVER) {
                     ServerScreen({ nav.popBackStack() }, { clockIt.openUrl(DEPLOY_URL) }) { nav.navigate(Page.PAIR) }
                 }
                 composable(Page.PAIR) {
+                    val again = rememberSaveable { clockIt.connection.value.state != Connection.State.NOT_PAIRED }
                     PairScreen(clockIt, scanner, { nav.popBackStack() }) {
                         // Paired again from Home or Settings: straight back to Home. The first time: on to the agent
-                        if (!nav.popBackStack(Page.HOME, inclusive = false)) nav.navigate(Page.AGENT) { popUpTo(Page.PAIR) { inclusive = true } }
+                        if (!again || !nav.popBackStack(Page.HOME, inclusive = false)) nav.navigate(Page.AGENT) { popUpTo(Page.PAIR) { inclusive = true } }
                     }
                 }
                 composable(Page.AGENT) {
                     AgentScreen(clockIt, { nav.popBackStack() }) {
                         // Opened from Settings: back there
-                        if (nav.holds(Page.HOME)) nav.popBackStack() else nav.navigate(Page.DONE)
+                        if (nav.previousBackStackEntry?.destination?.route == Page.SETTINGS) nav.popBackStack() else nav.navigate(Page.DONE)
                     }
                 }
                 composable(Page.DONE) { DoneScreen(clockIt) { nav.toHome() } }
                 composable(Page.HOME) {
+                    LaunchedEffect(Unit) { act { setWelcomed() } }
                     HomeScreen(
                         clockIt, act,
                         onSettings = { nav.navigate(Page.SETTINGS) },
                         onNewRule = { nav.navigate(Page.NEW_RULE) },
                         onRule = { nav.navigate("rule/$it") },
                         onPair = { nav.navigate(Page.PAIR) },
+                        onConnect = { nav.navigate(Page.SERVER) },
                     )
                 }
                 composable(Page.NEW_RULE) { NewRuleScreen(clockIt, act) { nav.popBackStack() } }
@@ -149,8 +150,9 @@ fun ClockItApp(
                         clockIt, version, act,
                         onBack = { nav.popBackStack() },
                         onPair = { nav.navigate(Page.PAIR) },
+                        onConnect = { nav.navigate(Page.SERVER) },
                         onAgent = { nav.navigate(Page.AGENT) },
-                        onUnpaired = { nav.navigate(Page.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } } },
+                        onUnpaired = { nav.toHome() },
                     )
                 }
             }

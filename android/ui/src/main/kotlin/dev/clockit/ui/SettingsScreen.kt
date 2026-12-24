@@ -58,6 +58,7 @@ internal fun SettingsScreen(
     act: (suspend ClockIt.() -> Unit) -> Unit,
     onBack: () -> Unit,
     onPair: () -> Unit,
+    onConnect: () -> Unit,
     onAgent: () -> Unit,
     onUnpaired: () -> Unit,
 ) {
@@ -146,7 +147,7 @@ internal fun SettingsScreen(
             when (link) {
                 Link.SERVER -> ListRow(
                     R.drawable.ic_link, stringResource(R.string.server), stringResource(R.string.server_text),
-                    Modifier.clickable(role = Role.Button) { if (connection.state == Connection.State.NOT_PAIRED) onPair() else sheet = Sheet.SERVER },
+                    Modifier.clickable(role = Role.Button) { if (connection.state == Connection.State.NOT_PAIRED) onConnect() else sheet = Sheet.SERVER },
                     badge = {
                         when (connection.state) {
                             Connection.State.CONNECTED -> Badge(stringResource(R.string.badge_connected), colors.success)
@@ -172,10 +173,14 @@ internal fun SettingsScreen(
                         },
                     ) { Chevron() }
                 }
-                Link.AGENT -> ListRow(
-                    R.drawable.ic_sync, stringResource(R.string.pair_agent_again), stringResource(R.string.pair_agent_again_text),
-                    Modifier.clickable(enabled = connection.server != null, role = Role.Button, onClick = onAgent),
-                ) { Chevron() }
+                Link.AGENT -> {
+                    val before = connection.server == null
+                    ListRow(
+                        R.drawable.ic_sync, stringResource(if (before) R.string.connect_agent else R.string.pair_agent_again),
+                        stringResource(if (before) R.string.connect_agent_settings_text else R.string.pair_agent_again_text),
+                        Modifier.clickable(role = Role.Button, onClick = if (before) onConnect else onAgent),
+                    ) { Chevron() }
+                }
             }
         }
 

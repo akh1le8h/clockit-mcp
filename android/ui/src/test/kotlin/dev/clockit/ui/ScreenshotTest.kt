@@ -145,6 +145,13 @@ internal class ScreenshotTest(private val shot: Shot) {
                     },
                 )
             },
+            Shot("state-home-unpaired") {
+                app(FakeClockIt("2026-12-13T21:05").apply { connection.value = Connection(); rules.value = emptyList() })
+            },
+            Shot("state-settings-unpaired") {
+                app(FakeClockIt().apply { connection.value = Connection() }, height = 1890)
+                tapLabel("Settings")
+            },
             Shot("state-home-rejected") {
                 app(
                     FakeClockIt().apply {

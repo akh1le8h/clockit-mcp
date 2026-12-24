@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,10 +76,18 @@ private fun ConnectPage(caption: String? = null, button: @Composable () -> Unit,
         if (caption != null) Txt(caption, 13, Medium, colors.muted, Modifier.fillMaxWidth(), align = TextAlign.Center)
     }
 
+/** What to do next, and below it the way past it. */
 @Composable
-internal fun WelcomeScreen(onNext: () -> Unit) = ConnectPage(
+private fun TwoButtons(@StringRes first: Int, onFirst: () -> Unit, @StringRes second: Int, onSecond: () -> Unit) =
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(stringResource(first), onFirst, Modifier.fillMaxWidth())
+        Button(stringResource(second), onSecond, Modifier.fillMaxWidth(), ButtonKind.SECONDARY)
+    }
+
+@Composable
+internal fun WelcomeScreen(onNext: () -> Unit, onLook: () -> Unit) = ConnectPage(
     caption = stringResource(R.string.takes_5_minutes),
-    button = { Button(stringResource(R.string.get_started), onNext, Modifier.fillMaxWidth()) },
+    button = { TwoButtons(R.string.get_started, onNext, R.string.look_around, onLook) },
 ) {
     Gap(24.dp)
     Box(Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(colors.accent), contentAlignment = Alignment.Center) {
@@ -387,7 +396,12 @@ internal fun AgentScreen(clockIt: ClockIt, onBack: () -> Unit, onNext: () -> Uni
     val context = LocalContext.current
     val url = connection.server?.let { it.trimEnd('/') + "/mcp" }.orEmpty()
     var copied by rememberSaveable { mutableStateOf(false) }
-    ConnectPage(button = { Button(stringResource(R.string.added_it), onNext, Modifier.fillMaxWidth()) }) {
+    ConnectPage(
+        button = {
+            if (connection.agentConnected) Button(stringResource(R.string.added_it), onNext, Modifier.fillMaxWidth())
+            else TwoButtons(R.string.added_it, onNext, R.string.do_later, onNext)
+        },
+    ) {
         Intro(
             stringResource(R.string.connect_agent), stringResource(R.string.connect_agent_text), 3, onBack,
             between = {

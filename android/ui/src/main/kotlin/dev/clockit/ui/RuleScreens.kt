@@ -47,6 +47,7 @@ private const val PROMPT_LIMIT = 1000
 @Composable
 internal fun NewRuleScreen(clockIt: ClockIt, act: (suspend ClockIt.() -> Unit) -> Unit, onClose: () -> Unit) {
     val now by clockIt.now.collectAsStateWithLifecycle()
+    val connection by clockIt.connection.collectAsStateWithLifecycle()
     var prompt by rememberSaveable { mutableStateOf("") }
     // Kept as text, because a Repeat can't be saved by itself
     var repeatText by rememberSaveable { mutableStateOf(Repeat.Daily.saved()) }
@@ -80,7 +81,8 @@ internal fun NewRuleScreen(clockIt: ClockIt, act: (suspend ClockIt.() -> Unit) -
                 Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = ready, role = Role.Button, onClick = ::save),
             )
         }
-        Txt(stringResource(R.string.new_rule_note), 14, Medium, colors.text2, leading = 20f / 14)
+        val note = if (connection.state == Connection.State.NOT_PAIRED) R.string.new_rule_note_unpaired else R.string.new_rule_note
+        Txt(stringResource(note), 14, Medium, colors.text2, leading = 20f / 14)
         val shape = CardShape
         val active = focused || prompt.isNotEmpty()
         val line = if (active) 2.dp else 1.dp
