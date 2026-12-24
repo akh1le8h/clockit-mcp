@@ -1,0 +1,35 @@
+# Runs once, when this file arrives on main. It is removed again afterwards.
+name: Put the APK on a branch
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-apk.yml]
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: apk
+          path: branch
+      - uses: actions/download-artifact@v4
+        with:
+          name: clockit-debug-apk
+          run-id: 51667123668
+          github-token: ${{ github.token }}
+          path: apk
+      - run: |
+          cd branch
+          git rm -q clockit-0.1.0-debug.apk
+          mv ../apk/*.apk clockit-0.1.1-debug.apk
+          sha256sum clockit-0.1.1-debug.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add clockit-0.1.1-debug.apk
+          git commit -qm "ClockIt 0.1.1 debug APK, built from d300659"
+          git push origin apk
