@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ClockIt</string>
+
+    <!-- Notification channels -->
+    <string name="channel_ringing">Ringing alarms</string>
+    <string name="channel_ringing_backup">Alarms, if ringing is blocked</string>
+    <string name="channel_reminders">Reminders</string>
+    <string name="channel_missed">Missed alarms</string>
+    <string name="channel_snoozed">Snoozed alarms</string>
+    <string name="channel_summaries">Daily and weekly summaries</string>
+    <string name="channel_problems">Sync problems</string>
+    <string name="channel_connection">Connection</string>
+    <string name="channel_connection_text">Shows that ClockIt stays connected to your server. You can turn this off.</string>
+
+    <!-- Ringing -->
+    <string name="alarm">Alarm</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="snooze">Snooze %1$d min</string>
+    <string name="snoozed_until">Snoozed until %1$s</string>
+    <string name="missed_title">You missed “%1$s”</string>
+    <string name="missed_text">It was set for %1$s.</string>
+
+    <!-- Sync problems -->
+    <string name="too_late_title">“%1$s” arrived too late</string>
+    <string name="too_late_text">It was set for %1$s, but the phone only got it now.</string>
+    <string name="unreachable_title">Your server can\'t be reached</string>
+    <string name="unreachable_text">The last contact was over 24 hours ago. Alarms on this phone still ring, but changes from your agent don\'t arrive.</string>
+    <string name="too_old_title">Update ClockIt</string>
+    <string name="too_old_text">Your server needs a newer version of the app. Alarms on this phone still ring.</string>
+
+    <!-- Connection -->
+    <string name="connected">Connected to your server</string>
+    <string name="connecting">Waiting for your server</string>
+
+    <!-- Summaries -->
+    <string name="summary_title">Your day, %1$s</string>
+    <string name="summary_sorted">Productive %1$s · Personal %2$s · Wasted %3$s</string>
+    <plurals name="summary_unsorted">
+        <item quantity="one">%2$s on your phone, %1$d unlock. Your agent hasn\'t sorted this day yet.</item>
+        <item quantity="other">%2$s on your phone, %1$d unlocks. Your agent hasn\'t sorted this day yet.</item>
+    </plurals>
+    <string name="summary_no_facts">Your agent hasn\'t sorted this day yet.</string>
+    <string name="weekly_title">Your screen time this week</string>
+    <string name="weekly_average">%1$s a day.</string>
+    <string name="weekly_more">%1$s a day, %2$d%% more than last week.</string>
+    <string name="weekly_less">%1$s a day, %2$d%% less than last week.</string>
+    <string name="weekly_same">%1$s a day, the same as last week.</string>
+    <string name="weekly_apps">Most used: %1$s.</string>
+
+    <!-- Pairing and unpairing -->
+    <string name="pair_title">Pair with this server?</string>
+    <string name="pair_text">%1$s\n\nIt will send alarms and reminders to this phone, and gets your screen time and calendar if you allow those. Only go on if this is your own server.</string>
+    <string name="pair_replaces">This phone is paired with %1$s now. That ends.</string>
+    <string name="pair_yes">Pair</string>
+    <string name="cancel">Cancel</string>
+    <string name="unpair_title">Keep your rules on this phone?</string>
+    <string name="unpair_text">Kept alarms go on ringing, but your agent can no longer change them.</string>
+    <string name="unpair_keep">Keep rules</string>
+    <string name="unpair_remove">Remove rules</string>
+    <string name="pair_ok">Paired with your server.</string>
+    <string name="pair_bad_address">That link isn\'t a server address.</string>
+    <string name="pair_not_https">The address has to start with https://.</string>
+    <string name="pair_unreachable">The server can\'t be reached. Check your connection.</string>
+    <string name="pair_not_clockit">That isn\'t a ClockIt server.</string>
+    <string name="pair_bad_code">That code is wrong or has expired. Make a new one on the setup page.</string>
+    <string name="pair_locked">Too many tries. Wait a while and make a new code.</string>
+    <string name="pair_too_new">Your server needs a newer version of the app.</string>
+    <string name="ok">OK</string>
+</resources>

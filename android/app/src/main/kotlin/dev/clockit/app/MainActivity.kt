@@ -1,10 +1,224 @@
 package dev.clockit.app
 
+import android.app.PendingIntent
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import dev.clockit.app.phone.Permissions
+import dev.clockit.app.phone.Scanner
+import dev.clockit.core.PairLink
+import dev.clockit.ui.ClockItApp
+import dev.clockit.ui.PairResult
+import dev.clockit.ui.Permission
+import dev.clockit.ui.Start
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), Screen {
+    private val graph by lazy { ClockItApplication.graph(this) }
+    private var ready by mutableStateOf(false)
+    private var start by mutableStateOf<Start?>(null)
+    private var opened by mutableIntStateOf(0)
+    private var link by mutableStateOf<PairLink?>(null)
+    private var keepRules by mutableStateOf<CompletableDeferred<Boolean>?>(null)
+    private var asked: Permission? = null
+
+    private val dialog = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val permission = asked ?: return@registerForActivityResult
+        asked = null
+        // After two refusals Android shows no dialog any more. Then only the settings screen helps.
+        val name = Permissions.dialog(permission)
+        if (!granted && name != null && !shouldShowRequestPermissionRationale(name) && refusedBefore) openSettings(permission)
+        refresh()
+    }
+    private var refusedBefore = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) follow(intent)
+        lifecycleScope.launch {
+            graph.clockIt.ready()
+            ready = true
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // While the app is in front, Android shows a small notification instead of the full screen.
+                graph.ringer.rings.collect { if (it.isNotEmpty()) startActivity(Intent(this@MainActivity, RingActivity::class.java)) }
+            }
+        }
+        setContent {
+            if (ready) {
+                key(opened) {
+                    ClockItApp(graph.clockIt, start, BuildConfig.VERSION_NAME) { onCode, modifier -> Scanner(onCode, modifier) }
+                }
+                link?.let { PairDialog(it) }
+                keepRules?.let { KeepRulesDialog(it) }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        follow(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        graph.clockIt.screen = this
+        refresh()
+    }
+
+    override fun onDestroy() {
+        if (graph.clockIt.screen === this) graph.clockIt.screen = null
+        keepRules?.complete(true)
+        super.onDestroy()
+    }
+
+    private fun refresh() {
+        graph.scope.launch { attempt("Refreshing") { graph.clockIt.refresh() } }
+    }
+
+    /** A tapped notification, or a `clockit://pair` link from the camera app. */
+    private fun follow(intent: Intent) {
+        val data = intent.dataString
+        if (intent.action == Intent.ACTION_VIEW && data != null) {
+            link = PairLink.parse(data, BuildConfig.DEBUG)
+            if (link == null) Toast.makeText(this, R.string.pair_bad_address, Toast.LENGTH_LONG).show()
+            return
+        }
+        start = when (intent.getStringExtra(OPEN)) {
+            OPEN_ROUTINE -> Start.Routine
+            OPEN_SCREEN_TIME -> Start.ScreenTime
+            OPEN_RULE -> intent.getStringExtra(OPEN_ID)?.let { Start.Rule(it) }
+            else -> return
+        }
+        opened++
+    }
+
+    // Permissions
+
+    override fun askPermission(permission: Permission) {
+        runOnUiThread {
+            val name = Permissions.dialog(permission)
+            if (name == null) {
+                openSettings(permission)
+            } else if (graph.permissions.state.value[permission] == true) {
+                refresh()
+            } else {
+                asked = permission
+                refusedBefore = shouldShowRequestPermissionRationale(name) || wasAsked(name)
+                getPreferences(MODE_PRIVATE).edit().putBoolean(name, true).apply()
+                dialog.launch(name)
+            }
+        }
+    }
+
+    private fun wasAsked(name: String) = getPreferences(MODE_PRIVATE).getBoolean(name, false)
+
+    private fun openSettings(permission: Permission) {
+        for (intent in Permissions.screens(this, permission)) {
+            try {
+                startActivity(intent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                continue
+            } catch (_: SecurityException) {
+                continue
+            }
+        }
+    }
+
+    // Questions
+
+    override suspend fun askToKeepRules(): Boolean {
+        val answer = CompletableDeferred<Boolean>()
+        keepRules = answer
+        return try { answer.await() } finally { keepRules = null }
+    }
+
+    /** Anybody can put a link on a page or a poster, so the owner decides, and sees which server it is. */
+    @Composable
+    private fun PairDialog(link: PairLink) {
+        val current = graph.clockIt.connection.value.server
+        val text = stringResource(R.string.pair_text, link.server) +
+            if (current != null && current != link.server) "\n\n" + stringResource(R.string.pair_replaces, current) else ""
+        AlertDialog(
+            onDismissRequest = { this.link = null },
+            title = { Text(stringResource(R.string.pair_title)) },
+            text = { Text(text) },
+            confirmButton = {
+                TextButton(onClick = {
+                    this.link = null
+                    pair(link)
+                }) { Text(stringResource(R.string.pair_yes)) }
+            },
+            dismissButton = { TextButton(onClick = { this.link = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    private fun pair(link: PairLink) {
+        lifecycleScope.launch {
+            val result = graph.clockIt.pair(link.server, link.secret)
+            val message = when (result) {
+                PairResult.OK -> R.string.pair_ok
+                PairResult.BAD_ADDRESS -> R.string.pair_bad_address
+                PairResult.NOT_HTTPS -> R.string.pair_not_https
+                PairResult.UNREACHABLE -> R.string.pair_unreachable
+                PairResult.NOT_CLOCKIT -> R.string.pair_not_clockit
+                PairResult.BAD_CODE -> R.string.pair_bad_code
+                PairResult.LOCKED -> R.string.pair_locked
+                PairResult.SERVER_TOO_NEW -> R.string.pair_too_new
+            }
+            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Composable
+    private fun KeepRulesDialog(answer: CompletableDeferred<Boolean>) {
+        AlertDialog(
+            onDismissRequest = { answer.complete(true) },
+            title = { Text(stringResource(R.string.unpair_title)) },
+            text = { Text(stringResource(R.string.unpair_text)) },
+            confirmButton = { TextButton(onClick = { answer.complete(true) }) { Text(stringResource(R.string.unpair_keep)) } },
+            dismissButton = { TextButton(onClick = { answer.complete(false) }) { Text(stringResource(R.string.unpair_remove)) } },
+        )
+    }
+
+    companion object {
+        private const val OPEN = "open"
+        private const val OPEN_ID = "id"
+        const val OPEN_ROUTINE = "routine"
+        const val OPEN_SCREEN_TIME = "screen_time"
+        const val OPEN_RULE = "rule"
+
+        fun pending(context: Context, open: String? = null, id: String? = null): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(OPEN, open).putExtra(OPEN_ID, id)
+            return PendingIntent.getActivity(
+                context, (open.orEmpty() + id.orEmpty()).hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
     }
 }

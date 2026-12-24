@@ -1,0 +1,153 @@
+package dev.clockit.app.alarm
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import dev.clockit.app.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.min
+import kotlin.math.sin
+
+/** The alarm's sound on the alarm stream, getting louder over half a minute, and the vibration. */
+class AlarmSound(private val context: Context, private val scope: CoroutineScope) {
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attributes).build()
+    private var job: Job? = null
+
+    @Synchronized
+    fun start() {
+        if (job?.isActive == true) return
+        vibrate()
+        job = scope.launch(Dispatchers.IO) {
+            var voice: Voice? = null
+            try {
+                attemptQuietly { audio.requestAudioFocus(focus) }
+                voice = ringtone() ?: beep()
+                var loudness = 0f
+                while (isActive) {
+                    loudness = min(1f, loudness + STEP.toFloat() / RAMP)
+                    // During a call only a hint of it, next to the vibration. It goes on in full when the call is over.
+                    voice?.volume(if (onThePhone()) IN_CALL else maxOf(START, loudness * loudness))
+                    delay(STEP)
+                }
+            } finally {
+                voice?.stop()
+                attemptQuietly { audio.abandonAudioFocusRequest(focus) }
+            }
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        job?.cancel()
+        job = null
+        attemptQuietly { vibrator().cancel() }
+    }
+
+    private fun onThePhone() = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION
+
+    private class Voice(val volume: (Float) -> Unit, val stop: () -> Unit)
+
+    /** The phone's own alarm sound. Before the first unlock it may not be readable. */
+    private fun ringtone(): Voice? {
+        for (type in listOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE)) {
+            val uri = RingtoneManager.getActualDefaultRingtoneUri(context, type) ?: continue
+            val player = MediaPlayer()
+            try {
+                player.setAudioAttributes(attributes)
+                player.setDataSource(context, uri)
+                player.isLooping = true
+                player.setVolume(START, START)
+                player.prepare()
+                player.start()
+                return Voice({ player.setVolume(it, it) }, { attemptQuietly { player.stop() }; player.release() })
+            } catch (e: Exception) {
+                Log.w("The alarm sound can't be played", e)
+                player.release()
+            }
+        }
+        return null
+    }
+
+    /** Two beeps a second, made here, so there is always something to ring with. */
+    private fun beep(): Voice? = try {
+        val samples = beepSamples()
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(attributes)
+            .setAudioFormat(
+                AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+            )
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(samples.size * 2)
+            .build()
+        track.write(samples, 0, samples.size)
+        track.setLoopPoints(0, samples.size, -1)
+        track.setVolume(START)
+        track.play()
+        Voice({ track.setVolume(it) }, { attemptQuietly { track.stop() }; track.release() })
+    } catch (e: Exception) {
+        Log.e("Not even a beep", e)
+        null
+    }
+
+    private fun vibrate() = attemptQuietly {
+        val effect = VibrationEffect.createWaveform(longArrayOf(0, 500, 500), 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrator().vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator().vibrate(effect, attributes)
+        }
+    }
+
+    private fun vibrator(): Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        context.getSystemService(VibratorManager::class.java).defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+    }
+
+    private fun attemptQuietly(block: () -> Unit) {
+        try { block() } catch (e: Exception) { Log.w("Sound or vibration", e) }
+    }
+
+    companion object {
+        private const val STEP = 500L
+        private const val RAMP = 30_000f
+        private const val START = 0.05f
+        private const val IN_CALL = 0.05f
+        private const val RATE = 44_100
+
+        /** One second: a beep of 150 ms, a pause, another beep, a longer pause. */
+        internal fun beepSamples(): ShortArray = ShortArray(RATE) { i ->
+            val ms = i * 1000 / RATE
+            val into = when (ms) { in 0 until 150 -> ms; in 250 until 400 -> ms - 250; else -> -1 }
+            if (into < 0) 0 else {
+                // Soft edges, or it clicks.
+                val edge = min(1.0, min(into, 150 - into) / 10.0)
+                (sin(2 * PI * 880 * i / RATE) * edge * Short.MAX_VALUE * 0.8).toInt().toShort()
+            }
+        }
+    }
+}
