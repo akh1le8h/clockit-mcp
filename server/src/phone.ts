@@ -86,6 +86,7 @@ function hello(hub: Hub, phone: Device, line: Line, message: Record<string, unkn
     const permissions = Object.entries(message.permissions).filter(([name, on]) => /^[a-z_]{1,30}$/.test(name) && typeof on === "boolean");
     const text = Object.fromEntries(permissions.slice(0, 20));
     if (JSON.stringify(text) !== JSON.stringify(hub.db.get("permissions"))) hub.db.set("permissions", text);
+    if (text.calendar === false) hub.db.delete("calendar");
   }
   const app = typeof message.app === "string" ? oneLine(message.app, 20) : null;
   if (app && app !== phone.app) hub.db.run("UPDATE devices SET app = ? WHERE id = ?", app, phone.id);

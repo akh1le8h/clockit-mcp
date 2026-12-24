@@ -432,27 +432,32 @@ function eventText({ title, start, end, all_day, declined }: ReturnType<typeof e
 const getCalendar = tool({
   name: "get_calendar",
   title: "Read the calendar",
-  description: `The owner's calendar events for the coming days, as the phone last read them, and when that was. ClockIt only reads the calendar and can't change it. ${DATA_WARNING}`,
-  input: z.strictObject({ days: z.int().min(1).max(14).default(7).describe("How many days from today on, 1 to 14") }),
+  description: `The owner's calendar events as the phone last read them, and when that was. From today on, unless you give an earlier day in from: the phone reads about a week back and two weeks ahead. ClockIt only reads the calendar and can't change it. ${DATA_WARNING}`,
+  input: z.strictObject({
+    days: z.int().min(1).max(14).default(7).describe("How many days, 1 to 14"),
+    from: DateInput.default("today").describe('The first day: a date like 2026-12-14, "today" or "yesterday"'),
+  }),
   hints: READS,
-  async run(hub, { days }) {
+  async run(hub, args) {
     if (allowed(hub, "calendar")) await hub.askPhone("calendar");
     if (!allowed(hub, "calendar")) throw new Problem("no_calendar", "ClockIt may not read the calendar. The owner can allow it in ClockIt's settings on the phone.");
     const reading = hub.db.get<CalendarReading>("calendar");
     if (!reading) throw new Problem("no_reading", "The phone hasn't sent its calendar yet. Try again when it is connected.");
-    const first = today(hub);
-    const last = addDays(first, days - 1);
+    const first = dateOf(hub, args.from);
+    const last = addDays(first, args.days - 1);
+    const readAt = toLocal(reading.read_at, hub.zone);
+    const covers = `The phone's reading of ${readAt} covers ${reading.from} to ${reading.to}.`;
+    if (last < reading.from || first > reading.to) throw new Problem("not_read", `What is in the calendar from ${first} to ${last} isn't known. ${covers}`);
     const from = startOf(first, hub.zone);
-    const until = startOf(addDays(first, days), hub.zone);
+    const until = startOf(addDays(last, 1), hub.zone);
     const events = reading.events
       .filter((event) => event.end > from && event.start < until)
       .sort((a, b) => a.start - b.start)
       .map((event) => eventData(hub, event));
-    const readAt = toLocal(reading.read_at, hub.zone);
-    const partly = reading.to < last ? ` The reading only reaches to ${reading.to}.` : "";
+    const partly = first < reading.from || last > reading.to ? ` ${covers} The other days aren't known.` : "";
     return {
       text: lines(`${events.length} ${events.length === 1 ? "event" : "events"} from ${first} to ${last}. Read by the phone at ${readAt}.${partly} ${zoneNote(hub)}`, events.map(eventText)),
-      data: { time_zone: hub.zone, read_at: readAt, from: first, to: last, events },
+      data: { time_zone: hub.zone, read_at: readAt, from: first, to: last, known_from: reading.from, known_to: reading.to, events },
     };
   },
 });
@@ -612,7 +617,9 @@ const getDay = tool({
   async run(hub, args) {
     const date = dateOf(hub, args.date);
     checkDate(hub, date);
-    if (!factsOf(hub, date)?.final) await hub.askPhone("day", date);
+    // The phone reads the calendar a week back.
+    const planned = allowed(hub, "calendar") && date >= addDays(today(hub), -7);
+    await Promise.all([!factsOf(hub, date)?.final && hub.askPhone("day", date), planned && hub.askPhone("calendar")]);
     const { zone } = hub;
     const facts = factsOf(hub, date);
     const start = startOf(date, zone);
@@ -636,6 +643,11 @@ const getDay = tool({
     const laptopTotal = laptopDays(hub, date, date).get(date) ?? 0;
     const reading = hub.db.get<CalendarReading>("calendar");
     const read = reading !== undefined && allowed(hub, "calendar") && reading.from <= date && date <= reading.to;
+    const unread = !allowed(hub, "calendar")
+      ? "the phone doesn't let ClockIt read it"
+      : reading
+        ? `the phone's last reading covers ${reading.from} to ${reading.to}`
+        : "the phone hasn't sent it";
     const events = (reading?.events ?? [])
       .filter((event) => event.end > start && event.start < end)
       .sort((a, b) => a.start - b.start)
@@ -658,8 +670,8 @@ const getDay = tool({
         laptop.length > 0
           ? ["Laptop use:", ...laptop.map((one) => `- ${time(one.from)} to ${time(one.to)}`)]
           : laptopTotal > 0 && `Laptop: ${short(laptopTotal)} in total. The exact times are only kept for 48 hours.`,
-        events.length > 0 && ["Calendar:", ...events.map(eventText)],
-        !read && `What was in the calendar isn't known: ${reading ? `the phone's last reading covers ${reading.from} to ${reading.to}` : "the phone hasn't sent it"}. Don't take this for a day without plans.`,
+        events.length > 0 && [`Calendar, as the phone read it at ${toLocal(reading!.read_at, zone)}:`, ...events.map(eventText)],
+        !read && `What was in the calendar isn't known: ${unread}. Don't take this for a day without plans.`,
         fired.length > 0 && ["Alarms and reminders:", ...fired.map((one) => `- ${time(one.at)} "${one.title}" ${one.result}${one.reason ? ` (${one.reason})` : ""}`)],
         corrections.length > 0 && ["The owner said, and this stays whatever you save:", ...corrections.map((one) => `- ${time(one.from)} to ${time(one.to)} ${one.title} (${one.category})`)],
         habits.length > 0 && `Habit names used lately: ${habits.join(", ")}.`,

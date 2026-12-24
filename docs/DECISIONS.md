@@ -37,6 +37,7 @@ Choices made while building, so nobody has to guess why. Newest at the bottom of
 - **Taking back the skip of a one-time rule turns it on again**, because skipping its only day had turned it off.
 - **A phone was last there when it last said something or sent a ping**, not when its connection was found to be closed. Otherwise routines sent into a dead connection would be lost.
 - **The database notes its version, and numbered steps lead from one to the next** (`server/src/db.ts`). A step that was released is never changed. The first servers noted none, so the first step also works on their databases.
+- **`get_calendar` shows what is coming up**, although the phone also reads some days back, for sorting. Earlier days only come when asked for with `from`.
 - **A next time that has passed isn't shown to the agent as the next time.** The phone reported it before it went offline, so the answer says that the next one isn't known.
 
 ## Behaviour

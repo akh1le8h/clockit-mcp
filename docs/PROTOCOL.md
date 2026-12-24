@@ -223,7 +223,7 @@ MCP over Streamable HTTP at `/mcp`, without sessions. Every tool result is a sho
 | `update_rule` | `id` and any of those. Fills in a waiting prompt |
 | `skip_next` | `id`, `skip` true or false |
 | `delete_rule` | `id` |
-| `get_calendar` | events from the phone's last reading, up to 14 days, and when that was |
+| `get_calendar` | events from the phone's last reading, up to 14 days from today or from an earlier day, and when that was |
 | `get_screen_time` | `period`: `today`, `yesterday`, `week`, `month`, `3m`, `6m`, `1y`, or a `date`. Optional `app` |
 | `get_day` | everything known about a date, for sorting: sessions, apps, laptop use, calendar, corrections, current routine |
 | `save_routine` | `date`, `blocks` |
