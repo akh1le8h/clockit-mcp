@@ -32,11 +32,12 @@ describe.each([
   it("answers hello with everything the phone needs", async () => {
     const { id, key } = await pairPhone();
     const messages = await send(key, []);
-    expect(types(messages)).toEqual(["welcome", "settings", "status", "laptop"]);
+    expect(types(messages)).toEqual(["welcome", "settings", "apps", "status", "laptop"]);
     expect(messages[0]).toEqual({ type: "welcome", proto: 1, now: NOW, device: { id, name: "Pixel 9" } });
     expect(messages[1]).toEqual({ type: "settings", settings: { calendar_check: "22:00", daily_summary: true, sync_problems: true, weekly_report: false } });
-    expect(messages[2]).toEqual({ type: "status", agent: { connected: false, name: null, last_seen: null }, laptops: [] });
-    expect(messages[3]).toEqual({ type: "laptop", intervals: [] });
+    expect(messages[2]).toEqual({ type: "apps", categories: {} });
+    expect(messages[3]).toEqual({ type: "status", agent: { connected: false, name: null, last_seen: null }, laptops: [] });
+    expect(messages[4]).toEqual({ type: "laptop", intervals: [] });
   });
 
   it("creates, changes and deletes rules, and sends the list before the acks", async () => {
@@ -62,6 +63,27 @@ describe.each([
       expect.objectContaining({ ok: false, error: "gone" }),
       expect.objectContaining({ ok: false, error: "gone" }),
     ]);
+  });
+
+  it("keeps what apps count as, and tells the phone after hello and on a change", async () => {
+    const { key } = await pairPhone();
+    const say = (pkg: unknown, category: unknown, id?: string) => op("app.category", { pkg, name: "App", category }, id);
+    expect(last(await send(key, []), "apps")).toEqual({ type: "apps", categories: {} });
+    const messages = await send(key, [say("com.yt", "wasted"), say("com.wa", "personal"), say("com.doc", "productive")]);
+    expect(last(messages, "apps").categories).toEqual({ "com.yt": "wasted", "com.wa": "personal", "com.doc": "productive" });
+    expect(types(messages).slice(-1)).toEqual(["ack"]);
+    expect(last(await send(key, [say("com.wa", "depends"), say("com.yt", "personal")]), "apps").categories).toEqual({ "com.yt": "personal", "com.doc": "productive" });
+    for (const bad of [say("other", "wasted"), say("", "wasted"), say(7, "wasted"), say("com.x", "fun"), say("x".repeat(201), "wasted")]) {
+      expect((await send(key, [bad])).at(-1)).toMatchObject({ type: "ack", ok: false, error: "invalid" });
+    }
+    await inHub((hub) => {
+      for (let turn = 0; turn < 498; turn++) hub.db.run("INSERT INTO apps VALUES (?, 'x', 'wasted')", `com.x${turn}`);
+    });
+    expect((await send(key, [say("com.more", "wasted")])).at(-1)).toMatchObject({ ok: false, error: "too_many" });
+    expect((await send(key, [say("com.yt", "wasted")])).at(-1)).toMatchObject({ ok: true });
+    // A strange name is only a name.
+    await send(key, [say("com.yt", "depends"), say("__proto__", "wasted")]);
+    await inHub(async (hub) => expect(JSON.stringify((await import("../src/apps.ts")).appsMessage(hub))).toContain('"__proto__":"wasted"'));
   });
 
   it("does an op once, however often it is sent", async () => {
@@ -180,8 +202,8 @@ describe("hello", () => {
   it("brings the rules only when the phone has another rev", async () => {
     const { key } = await pairPhone();
     await sync(key, [op("rule.create", { id: "r_1", prompt: "x", repeat: { type: "daily" } })]);
-    expect(types(await sync(key, []))).toEqual(["welcome", "rules", "settings", "status", "laptop"]);
-    expect(types(await sync(key, [], hello({ rev: 1 })))).toEqual(["welcome", "settings", "status", "laptop"]);
+    expect(types(await sync(key, []))).toEqual(["welcome", "rules", "settings", "apps", "status", "laptop"]);
+    expect(types(await sync(key, [], hello({ rev: 1 })))).toEqual(["welcome", "settings", "apps", "status", "laptop"]);
     expect(types(await sync(key, [], hello({ rev: 7 })))).toContain("rules");
   });
 
@@ -205,6 +227,18 @@ describe("hello", () => {
     expect(last(first, "routine")).toMatchObject({ date: "2026-12-13", routine: { totals: { productive: 0, personal: 60, wasted: 0 } } });
     travel(HOUR);
     expect(types(await sync(key, []))).not.toContain("routine");
+  });
+
+  it("fills the totals of a routine for older apps, from the app choices", async () => {
+    const { key } = await pairPhone();
+    const [from, to] = [at("2026-12-13T07:00"), at("2026-12-13T07:24")];
+    const day = { apps: [{ pkg: "yt", name: "YouTube", ms: 9 * MINUTE }, { pkg: "chrome", name: "Chrome", ms: 4 * MINUTE }], sessions: [{ from, to, apps: [{ pkg: "yt", ms: 9 * MINUTE }, { pkg: "chrome", ms: 4 * MINUTE }] }] };
+    await sync(key, [{ type: "day", date: "2026-12-13", data: day }, op("app.category", { pkg: "yt", name: "YouTube", category: "wasted" })]);
+    const { access_token } = await agent();
+    await use(access_token, "save_routine", { date: "2026-12-13", blocks: [{ from: "07:00", to: "07:24", title: "Morning", kind: "phone", split: { personal: 4 } }] });
+    const { routine } = last(await sync(key, []), "routine");
+    expect(routine.totals).toEqual({ productive: 0, personal: 4, wasted: 9 });
+    expect(routine.blocks[0].split).toEqual({ productive: 0, personal: 4, wasted: 0 });
   });
 
   it("brings a routine again when the answer that had it was lost", async () => {

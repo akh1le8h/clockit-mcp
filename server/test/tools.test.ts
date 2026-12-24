@@ -7,7 +7,7 @@ freshServer();
 
 const ALARM = { title: "Gym", when: { type: "time", at: "06:30" }, how: { type: "alarm" }, repeat: { type: "weekdays" } };
 const waiting = (id: string, prompt: string) => ({ type: "op", op_id: `o_${id}`, at: NOW, op: "rule.create", data: { id, prompt, repeat: { type: "daily" } } });
-const TOOL_NAMES = ["get_status", "list_rules", "create_rule", "update_rule", "skip_next", "delete_rule", "get_calendar", "get_screen_time", "get_day", "save_routine", "correct_routine", "get_routine_stats", "update_settings"];
+const TOOL_NAMES = ["get_status", "list_rules", "create_rule", "update_rule", "skip_next", "delete_rule", "get_calendar", "get_screen_time", "get_day", "save_routine", "set_app_category", "correct_routine", "get_routine_stats", "update_settings"];
 
 const facts = (more: object = {}) => ({
   final: true,
@@ -70,6 +70,7 @@ describe("waiting prompts", () => {
     skip_next: { id: "r_other", skip: false },
     delete_rule: { id: "r_other" },
     save_routine: { date: "yesterday", blocks: [{ from: "13:00", to: "14:00", title: "Lunch", kind: "meal" }] },
+    set_app_category: { apps: [{ app: "YouTube", category: "wasted" }] },
     correct_routine: { date: "yesterday", from: "13:00", to: "14:00", title: "Lunch", category: "personal" },
     update_settings: { weekly_report: true },
   };
@@ -506,7 +507,7 @@ describe("routine", () => {
     await phone.next("laptop");
     const { access_token } = await agent();
     const answer = await use(access_token, "save_routine", { date: "yesterday", blocks: BLOCKS });
-    expect(answer.text).toContain("Saved Sun 13 Dec: productive 4h 00m, personal 3h 00m, wasted 1h 00m.");
+    expect(answer.text).toContain("Saved Sun 13 Dec. With what the owner says apps count as, it comes to: productive 4h 00m, personal 3h 00m, wasted 1h 00m.");
     const { routine, date } = await phone.next("routine");
     expect(date).toBe("2026-12-13");
     expect(routine).toMatchObject({ sorted_at: NOW, totals: { productive: 240, personal: 180, wasted: 60 }, corrections: [] });
@@ -545,18 +546,19 @@ describe("routine", () => {
     expect((await use(access_token, "save_routine", { date: "today", blocks: [block("11:00", "12:00", "Later")] })).text).toContain("in the future");
   });
 
-  it("has no totals before the day is sorted, not even with corrections", async () => {
+  it("counts a day that isn't sorted by its apps, and corrections once it is", async () => {
     const { key } = await pairPhone();
     await sync(key, [{ type: "day", date: "2026-12-13", data: facts() }]);
     const { access_token } = await agent();
     const noted = await use(access_token, "correct_routine", { date: "2026-12-13", from: "13:00", to: "14:00", title: "Lunch", category: "personal" });
-    expect(noted.text).toContain("isn't sorted yet");
+    expect(noted.text).toContain("isn't sorted into blocks yet");
     expect(noted.data.routine).toBe(null);
     const day = await use(access_token, "get_day", { date: "2026-12-13" });
     expect(day.data.routine).toBe(null);
-    expect(day.text).toContain("Not sorted yet");
+    expect(day.text).toContain("Nobody has sorted it into blocks yet. The corrections count once it is.");
+    expect(day.data.totals).toEqual({ productive: 0, personal: 0, wasted: 0, depends: 180 });
     expect(day.text).toContain("- 13:00 to 14:00 Lunch (personal)");
-    expect((await use(access_token, "get_routine_stats")).data).toMatchObject({ sorted_days: 0, totals: { productive: 0, personal: 0, wasted: 0 } });
+    expect((await use(access_token, "get_routine_stats", { offset: 1 })).data).toMatchObject({ sorted_days: 0, days_with_data: 1, totals: { productive: 0, personal: 0, wasted: 0, depends: 180 } });
     expect((await sync(key, [])).some((message) => message.type === "routine")).toBe(false);
   });
 
@@ -576,7 +578,7 @@ describe("routine", () => {
         ["23:00", "00:00", "Reading", { productive: 0, personal: 60, wasted: 0 }, "agent"],
       ]);
       expect(data.routine.blocks[0].apps).toEqual([{ name: "YouTube", min: 45, wasted: 45 }]);
-      expect(data.routine.totals).toEqual({ productive: 180, personal: 255, wasted: 45 });
+      expect(data.routine.totals).toEqual({ productive: 180, personal: 255, wasted: 45, depends: 0 });
     }
   });
 
@@ -604,8 +606,11 @@ describe("routine", () => {
     for (const [from, to] of [["10:00", "10:10"], ["09:00", "09:10"], ["11:00", "11:10"], ["08:30", "08:40"]]) {
       await use(access_token, "correct_routine", { date: "yesterday", from, to, title: "Break", category: "personal" });
     }
-    const { routineOf } = await import("../src/routine.ts");
-    const { blocks, totals } = await inHub((hub) => routineOf(hub, "2026-12-13")!);
+    const { routineOf, totalsOf } = await import("../src/routine.ts");
+    const { blocks, totals } = await inHub((hub) => {
+      const routine = routineOf(hub, "2026-12-13")!;
+      return { blocks: routine.blocks, totals: totalsOf(hub, "2026-12-13", routine) };
+    });
     expect(blocks).toHaveLength(9);
     expect(new Set(blocks.map((block) => block.id)).size).toBe(9);
     expect(totals.personal).toBe(40);
@@ -624,7 +629,7 @@ describe("routine", () => {
     travel(MINUTE);
     const second = await correct({ title: "Sofa", category: "wasted" });
     expect(second.data.corrections).toHaveLength(1);
-    expect(second.data.routine.totals).toEqual({ productive: 0, personal: 0, wasted: 60 });
+    expect(second.data.routine.totals).toEqual({ productive: 0, personal: 0, wasted: 60, depends: 0 });
     expect((await correct({ title: "Asleep", category: "personal" })).isError).toBe(true);
     expect((await correct({ title: "x", category: "fun" })).isError).toBe(true);
     expect((await correct({ title: "x", category: "wasted", to: "17:00" })).isError).toBe(true);
@@ -642,7 +647,7 @@ describe("routine", () => {
     const laptop = await addLaptop();
     await post("/api/activity", { at: NOW, idle_s: 11 * 3600, since: at("2026-12-13T21:00") }, { authorization: `Bearer ${laptop}` });
     const { text, data } = await use(access_token, "get_day", { date: "yesterday" });
-    for (const line of ["Phone: 4h 00m, 38 unlocks, first unlock 07:00, last lock 2026-12-14T00:41.", '- 07:00 to 07:25: "WhatsApp" 11m, "YouTube" 9m', "- 21:00 to 23:00", '- 2026-12-13T11:00 to 12:00: "Brunch"', '- 06:30 "Gym" dismissed']) {
+    for (const line of ["Phone: 4h 00m, 38 unlocks, first unlock 07:00, last lock 2026-12-14T00:41.", '- 07:00 to 07:25: "WhatsApp" 11m (depends), "YouTube" 9m (depends). Open: 20m', "- 07:25 to 24:00: away from the phone. Open: 995m", "- 21:00 to 23:00", '- 2026-12-13T11:00 to 12:00: "Brunch"', '- 06:30 "Gym" dismissed']) {
       expect(text).toContain(line);
     }
     expect(data).toMatchObject({ date: "2026-12-13", phone: { final: true, screen_minutes: 240 }, laptop: { minutes: 120, intervals: [{ from: "2026-12-13T21:00", to: "2026-12-13T23:00" }] }, routine: null });
@@ -669,7 +674,7 @@ describe("routine", () => {
     expect(streaks(routines, new Map(), "2026-12-13")[0]!.habit).toBe("gym");
   });
 
-  it("counts only sorted days in the statistics, with plans and streaks", async () => {
+  it("counts every day with data in the statistics, with plans and streaks", async () => {
     const { key } = await pairPhone();
     await sync(key, ["2026-12-13", "2026-12-12", "2026-12-11"].map((date) => ({ type: "day", date, data: facts({ first_30_min_ms: date === "2026-12-11" ? 900_000 : 0 }) })));
     const { access_token } = await agent();
@@ -687,23 +692,98 @@ describe("routine", () => {
       from: "2026-12-07",
       to: "2026-12-13",
       sorted_days: 3,
+      days_with_data: 4,
       days_so_far: 7,
-      totals: { productive: 0, personal: 120, wasted: 90 },
-      per_sorted_day: { productive: 0, personal: 40, wasted: 30 },
+      // Three days of 3 hours in apps that depend, on two of which the agent judged other time.
+      totals: { productive: 0, personal: 120, wasted: 90, depends: 540 },
+      per_day: { productive: 0, personal: 30, wasted: 23, depends: 135 },
       planned: { total: 3, done: 1, moved: 1, missed: 1 },
-      before: { sorted_days: 1 },
+      before: { days_with_data: 1 },
       top_wasted_apps: [{ name: "YouTube", minutes: 90 }],
     });
     expect(data.streaks).toEqual([
       { habit: "Gym", days: 2, best: 2, last: "2026-12-13" },
       { habit: "No phone in the first 30 min", days: 2, best: 2, last: "2026-12-13" },
     ]);
-    expect(text).toContain("3 of 7 days are sorted");
+    expect(text).toContain("4 of 7 days have data, 3 of them sorted into blocks");
     expect((await use(access_token, "get_routine_stats", { period: "week", offset: -1 })).data.from).toBe("2026-12-07");
     expect((await use(access_token, "get_routine_stats", { period: "month" })).data).toMatchObject({ from: "2026-12-01", to: "2026-12-31", sorted_days: 4 });
     expect((await use(access_token, "get_routine_stats", { period: "year" })).data).toMatchObject({ from: "2026-01-01", to: "2026-12-31", parts: expect.any(Array) });
     travelTo(NOW + 6 * DAY);
     const later = await agent();
     expect((await use(later.access_token, "get_routine_stats", {})).data.streaks).toEqual(expect.arrayContaining([expect.objectContaining({ habit: "Gym", days: 0, best: 2 })]));
+  });
+
+  const morning = () => {
+    const apps: [string, string, number][] = [["com.whatsapp", "WhatsApp", 11], ["com.google.android.youtube", "YouTube", 9], ["com.android.chrome", "Chrome", 4]];
+    return {
+      final: true,
+      apps: apps.map(([pkg, name, min]) => ({ pkg, name, ms: min * MINUTE })),
+      sessions: [{ from: at("2026-12-13T07:00"), to: at("2026-12-13T07:30"), apps: apps.map(([pkg, , min]) => ({ pkg, ms: min * MINUTE })) }],
+    };
+  };
+
+  it("sets what apps count as when the owner says so, for past days too", async () => {
+    const { key } = await pairPhone();
+    const phone = await connect(key);
+    phone.send(hello({ permissions: { calendar: false } }));
+    await phone.next("apps");
+    phone.send({ type: "day", date: "2026-12-13", data: morning() });
+    await phone.next("ack");
+    const { access_token } = await agent();
+    const set = (...apps: [string, string][]) => use(access_token, "set_app_category", { apps: apps.map(([app, category]) => ({ app, category })) });
+    const answer = await set(["youtube", "wasted"], ["com.whatsapp", "personal"]);
+    expect(answer.text).toContain('"YouTube" counts as wasted now. "WhatsApp" counts as personal now. This holds for past days too.');
+    expect((await phone.next("apps")).categories).toEqual({ "com.google.android.youtube": "wasted", "com.whatsapp": "personal" });
+    const day = await use(access_token, "get_day", { date: "yesterday" });
+    expect(day.data.totals).toEqual({ productive: 0, personal: 11, wasted: 9, depends: 4 });
+    expect(day.text).toContain("Totals so far, from what the owner says apps count as: productive 0m, personal 11m, wasted 9m, still open 4m.");
+    expect(day.text).toContain('- 07:00 to 07:30: "WhatsApp" 11m (personal), "YouTube" 9m (wasted), "Chrome" 4m (depends). Open: 4m');
+    expect(day.data.phone.apps[1]).toMatchObject({ name: "YouTube", pkg: "com.google.android.youtube", category: "wasted" });
+    expect(day.data.phone.gaps[0]).toEqual({ from: "2026-12-13T00:00", to: "2026-12-13T07:00", open_minutes: 420 });
+
+    const saved = await use(access_token, "save_routine", { date: "yesterday", blocks: [block("07:00", "07:30", "Morning", { kind: "phone", split: { productive: 3 } })] });
+    expect(saved.text).toContain("it comes to: productive 3m, personal 11m, wasted 9m, still open 1m.");
+    expect(saved.text).toContain("- 07:00 to 07:30 Morning (phone, productive 3m, personal 11m, wasted 9m, still open 1m)");
+    expect(saved.data.routine.blocks[0]).toMatchObject({ split: { productive: 3, personal: 0, wasted: 0 }, counts_as: { productive: 3, personal: 11, wasted: 9, depends: 1 } });
+
+    expect((await set(["Chrome", "wasted"], ["YouTube", "depends"])).text).toContain('"YouTube" depends now: you judge its time when you sort a day');
+    // Chrome's 4 minutes are decided, and the 3 judged ones go to YouTube's.
+    expect((await use(access_token, "get_day", { date: "yesterday" })).data.totals).toEqual({ productive: 3, personal: 11, wasted: 4, depends: 6 });
+    const time = await use(access_token, "get_screen_time", { date: "yesterday" });
+    expect(time.text).toContain('Apps: "WhatsApp" 11m (personal), "YouTube" 9m (depends), "Chrome" 4m (wasted).');
+    expect((await use(access_token, "get_screen_time", { date: "yesterday", app: "chrome" })).text).toContain("It counts as: wasted.");
+    const stats = await use(access_token, "get_routine_stats", { offset: 1 });
+    expect(stats.data).toMatchObject({ per_day: { productive: 3, personal: 11, wasted: 4, depends: 6 }, top_wasted_apps: [{ name: "Chrome", minutes: 4 }] });
+  });
+
+  it("changes nothing when it isn't clear which app is meant", async () => {
+    const { key } = await pairPhone();
+    const day = morning();
+    day.apps.push({ pkg: "com.google.android.apps.youtube.music", name: "YouTube Music", ms: MINUTE }, { pkg: "org.a.notes", name: "Notes", ms: MINUTE }, { pkg: "org.b.notes", name: "Notes", ms: MINUTE }, { pkg: "other", name: "Other", ms: MINUTE });
+    await sync(key, [{ type: "day", date: "2026-12-13", data: day }]);
+    const { access_token } = await agent();
+    const set = (...apps: [string, string][]) => use(access_token, "set_app_category", { apps: apps.map(([app, category]) => ({ app, category })) });
+    const twoNotes = await set(["YouTube", "wasted"], ["notes", "productive"]);
+    expect([twoNotes.isError, twoNotes.data.error]).toEqual([true, "unclear_app"]);
+    expect(twoNotes.text).toContain('Nothing was changed. "notes" could be "Notes" (org.a.notes), "Notes" (org.b.notes). Give the full name or the package name.');
+    expect((await set(["tube", "wasted"])).text).toContain('"YouTube Music"');
+    expect((await set(["TikTok", "wasted"])).text).toContain('The phone hasn\'t reported an app like "TikTok" in the last 90 days. Used most: "WhatsApp"');
+    expect((await set(["Other", "wasted"])).text).toContain("always depends");
+    expect((await set(["Chrome", "wasted"], ["com.android.chrome", "personal"])).text).toContain("twice, with different categories");
+    expect((await set(["Chrome", "fun"])).isError).toBe(true);
+    await inHub((hub) => expect(hub.db.rows("SELECT * FROM apps")).toEqual([]));
+    // Part of a name is enough when only one app has it, and the package always is.
+    expect((await set(["whats", "personal"], ["org.b.notes", "productive"])).data.apps.map((app: { pkg: string }) => app.pkg)).toEqual(["com.whatsapp", "org.b.notes"]);
+  });
+
+  it("leaves what the owner corrected out of the open minutes", async () => {
+    const { key } = await pairPhone();
+    await sync(key, [{ type: "day", date: "2026-12-13", data: morning() }]);
+    const { access_token } = await agent();
+    await use(access_token, "correct_routine", { date: "yesterday", from: "07:15", to: "09:00", title: "Breakfast", category: "personal" });
+    const { data } = await use(access_token, "get_day", { date: "yesterday" });
+    expect(data.phone.sessions[0].open_minutes).toBe(12);
+    expect(data.phone.gaps.map((gap: { open_minutes: number }) => gap.open_minutes)).toEqual([420, 900]);
   });
 });

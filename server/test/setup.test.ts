@@ -416,7 +416,10 @@ describe("remove everything", () => {
     const phone = await connect(key);
     phone.send(hello());
     await phone.next("welcome");
+    await inHub((hub) => hub.db.run("INSERT INTO apps VALUES ('yt', 'YouTube', 'wasted')"));
     expect((await press(cookie, "remove-everything")).status).toBe(303);
+    // What the owner decided stays for the next phone.
+    await inHub((hub) => expect(hub.db.rows("SELECT pkg FROM apps")).toEqual([{ pkg: "yt" }]));
     await until(() => phone.closed !== null);
     expect(phone.closed!.code).toBe(4401);
     expect((await mcp(access_token, "tools/list")).status).toBe(401);

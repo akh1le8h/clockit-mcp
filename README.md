@@ -128,6 +128,7 @@ On Linux, it works with GNOME, with Wayland desktops that support `ext-idle-noti
 - "Skip tomorrow's alarm."
 - "How much time did I spend on YouTube this week?"
 - "Sort yesterday for me. From 1 to 2 I was at lunch."
+- "YouTube is wasted time, Slack is work, and Chrome depends."
 
 "Asleep" means that you haven't used your phone or laptop for an hour. Picking up the phone for a few minutes at night doesn't start the count again. [docs/RULES.md](docs/RULES.md) has the exact rules.
 
@@ -148,6 +149,7 @@ There is no ClockIt company or shared server. Your data is in three places.
 | Rules and settings | until you delete or change them |
 | Screen time per day: apps, hours, unlocks, when you used the phone | 365 days |
 | Your days as the agent sorted them, and your corrections | 365 days |
+| What you say each app counts as | until you change it |
 | When alarms and reminders went off | 30 days |
 | When the laptop was in use | 48 hours, and a daily total for 365 days |
 | Calendar events from the phone's last reading, with titles | until the next reading, or until you turn the permission off |

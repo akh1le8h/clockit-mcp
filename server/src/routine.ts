@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { choicesOf } from "./apps.ts";
+import { factsOf } from "./facts.ts";
 import type { Hub } from "./hub.ts";
 import { addDays, startOf, toDate } from "./time.ts";
+import { dayTime, inMinutes, type Sum } from "./totals.ts";
 import { clock, isId, MINUTE, newId, oneLine, Problem } from "./util.ts";
 
 /**
@@ -22,6 +25,7 @@ export interface Block {
   title: string;
   detail: string | null;
   kind: (typeof KINDS)[number];
+  /** Minutes the agent judged, or all of them in a correction. App choices come on top: see totals.ts. */
   split: Split;
   apps: { name: string; min: number; wasted: number }[];
   plan: { title: string; result: (typeof RESULTS)[number] } | null;
@@ -41,7 +45,6 @@ export interface Correction {
 export interface Routine {
   sorted_at: number;
   blocks: Block[];
-  totals: Split;
   corrections: Correction[];
 }
 
@@ -67,10 +70,18 @@ const read = (hub: Hub, date: string): Stored => {
 function write(hub: Hub, date: string, stored: Stored): void {
   hub.db.run("INSERT OR REPLACE INTO routines (date, updated_at, json) VALUES (?, ?, ?)", date, clock.now(), JSON.stringify(stored));
   // A day that isn't sorted yet has no routine to send. The correction shows once it is.
-  if (stored.sorted_at !== null) hub.push(routineMessage(date, lay(stored)));
+  if (stored.sorted_at !== null) hub.push(routineMessage(hub, date, lay(stored)!));
 }
 
-export const routineMessage = (date: string, routine: Routine | null) => ({ type: "routine", date, routine });
+/** What a day comes to, in minutes. It has app time also when nobody has sorted it. */
+export const totalsOf = (hub: Hub, date: string, routine: Routine | null, choices = choicesOf(hub)): Sum =>
+  inMinutes(dayTime(factsOf(hub, date), routine?.blocks ?? [], choices));
+
+/** The totals are for older apps. Newer ones work them out, as they do for days without a routine. */
+export function routineMessage(hub: Hub, date: string, routine: Routine, choices = choicesOf(hub)) {
+  const { depends: _, ...totals } = totalsOf(hub, date, routine, choices);
+  return { type: "routine", date, routine: { ...routine, totals } };
+}
 
 /** Minutes of a block after part of it was cut away. */
 function shrink(block: Block, from: number, to: number): Block {
@@ -136,9 +147,7 @@ function layOne(blocks: Block[], correction: Correction): Block[] {
 function lay(stored: Stored): Routine | null {
   if (stored.sorted_at === null) return null;
   const blocks = [...stored.corrections].sort((a, b) => a.at - b.at).reduce(layOne, stored.saved);
-  const totals = { ...NOTHING };
-  for (const block of blocks) for (const category of CATEGORIES) totals[category] += block.split[category];
-  return { sorted_at: stored.sorted_at, blocks, totals, corrections: stored.corrections };
+  return { sorted_at: stored.sorted_at, blocks, corrections: stored.corrections };
 }
 
 /** Null until the agent has sorted the day. */

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { laptopMessage } from "./activity.ts";
+import { appsMessage, choicesOf, choose } from "./apps.ts";
 import { type Device, seen } from "./devices.ts";
 import { CalendarReading, DayFacts, saveFacts } from "./facts.ts";
 import type { Hub } from "./hub.ts";
@@ -97,11 +98,13 @@ function hello(hub: Hub, phone: Device, line: Line, message: Record<string, unkn
 function snapshot(hub: Hub, phone: Device, line: Line, rev: unknown): void {
   if (rev !== hub.rules.rev) line.send(rulesMessage(hub));
   line.send({ type: "settings", settings: settingsOf(hub) });
+  line.send(appsMessage(hub));
   line.send(hub.status());
   line.send(laptopMessage(hub));
   // The last answer may not have arrived. So go back further than the 15 minutes between two syncs without a socket.
   const since = phone.last_seen === null ? 0 : phone.last_seen - 20 * MINUTE;
-  for (const { date, routine } of routinesChanged(hub, addDays(hub.today, -13), since)) line.send(routineMessage(date, routine));
+  const choices = choicesOf(hub);
+  for (const { date, routine } of routinesChanged(hub, addDays(hub.today, -13), since)) line.send(routineMessage(hub, date, routine, choices));
 }
 
 const Instant = z.number().min(0).max(8.64e15).transform(Math.round);
@@ -245,6 +248,9 @@ function op(hub: Hub, message: Record<string, unknown>): void {
       if (JSON.stringify(settings) !== before) hub.push({ type: "settings", settings });
       return;
     }
+    case "app.category":
+      choose(hub, [{ pkg: data.pkg, name: data.name, category: data.category }]);
+      return;
     case "routine.correct":
       if (!isDate(data.date)) throw new Problem("invalid", "A correction needs a date.");
       correct(hub, data.date, correctionOfOp(data), 14 * HOUR);

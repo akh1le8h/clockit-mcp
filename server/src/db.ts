@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS tries (
 `,
   // An agent leaves a used refresh token behind every hour, for 60 days. This finds the few that are still good.
   "CREATE INDEX tokens_good ON tokens (client_id, expires_at) WHERE kind = 'refresh' AND used_at IS NULL",
+  // What the owner says apps count as.
+  "CREATE TABLE apps (pkg TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL) WITHOUT ROWID",
 ];
 
 type Value = string | number | null;

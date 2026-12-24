@@ -1,10 +1,12 @@
+import { choicesOf } from "./apps.ts";
 import { type DayFacts, factsBetween } from "./facts.ts";
 import type { Hub } from "./hub.ts";
-import { type Category, KEEP_DAYS, type Routine, routinesBetween, type Split } from "./routine.ts";
+import { KEEP_DAYS, type Routine, routinesBetween } from "./routine.ts";
 import { addDays, daysBetween, toDate, weekday, WEEKDAYS } from "./time.ts";
+import { categoryOf, type Choices, dayTime, inMinutes, nothing, type Sum } from "./totals.ts";
 import { clock, MINUTE } from "./util.ts";
 
-/** Numbers over many days. Only sorted days count, and every answer says how many there are. */
+/** Numbers over many days. Averages are over the days with any data, and every answer says how many there are. */
 
 export type RoutinePeriod = "week" | "month" | "year";
 
@@ -101,70 +103,91 @@ export interface RoutineStats {
   from: string;
   to: string;
   days_so_far: number;
+  /** Days with app time or a routine. The averages are over these. */
+  days_with_data: number;
   sorted_days: number;
-  totals: Split;
-  per_sorted_day: Split;
-  before: { from: string; to: string; sorted_days: number; per_sorted_day: Split } | null;
+  totals: Sum;
+  per_day: Sum;
+  before: { from: string; to: string; days_with_data: number; per_day: Sum } | null;
   planned: { total: number; done: number; moved: number; missed: number };
   streaks: Streak[];
   top_wasted_apps: { name: string; minutes: number }[];
-  parts: { from: string; to: string; sorted_days: number; totals: Split }[];
+  parts: { from: string; to: string; days_with_data: number; totals: Sum }[];
 }
 
-const CATEGORY_LIST: Category[] = ["productive", "personal", "wasted"];
+const PARTS = ["productive", "personal", "wasted", "depends"] as const;
 
-function total(routines: Routine[]): Split {
-  const split: Split = { productive: 0, personal: 0, wasted: 0 };
-  for (const routine of routines) for (const category of CATEGORY_LIST) split[category] += routine.totals[category];
-  return split;
+/** From milliseconds a day to minutes. Only the result is rounded. */
+function total(days: Sum[], divide = 1): Sum {
+  const sum = nothing();
+  for (const part of PARTS) sum[part] = Math.floor(days.reduce((ms, day) => ms + day[part], 0) / divide);
+  return inMinutes(sum);
 }
 
-function average(routines: Routine[]): Split {
-  const split = total(routines);
-  for (const category of CATEGORY_LIST) split[category] = routines.length ? Math.round(split[category] / routines.length) : 0;
-  return split;
+const average = (days: Sum[]) => total(days, days.length || 1);
+
+/** All the time in apps the owner calls a waste, and what the agent judged so in those that depend. */
+function wastedApps(facts: DayFacts[], routines: Routine[], choices: Choices): { name: string; minutes: number }[] {
+  const wasted = new Map<string, number>();
+  const kinds = new Map<string, string>();
+  const add = (name: string, ms: number) => wasted.set(name, (wasted.get(name) ?? 0) + ms);
+  for (const { pkg, name, ms } of facts.flatMap((day) => day.apps)) {
+    const category = categoryOf(choices, pkg);
+    kinds.set(name, category);
+    if (category === "wasted") add(name, ms);
+  }
+  for (const app of routines.flatMap((routine) => routine.blocks).flatMap((block) => block.apps)) {
+    if ((kinds.get(app.name) ?? "depends") === "depends") add(app.name, app.wasted * MINUTE);
+  }
+  return [...wasted]
+    .map(([name, ms]) => ({ name, minutes: Math.round(ms / MINUTE) }))
+    .filter(({ minutes }) => minutes > 0)
+    .sort((a, b) => b.minutes - a.minutes)
+    .slice(0, 10);
 }
 
 export function routineStats(hub: Hub, period: RoutinePeriod, back: number): RoutineStats {
   const now = today(hub);
   const { from, to } = calendarPeriod(period, back, now);
   const earlier = calendarPeriod(period, back + 1, now);
-  const all = routinesBetween(hub, addDays(now, -KEEP_DAYS), now);
-  const between = (first: string, last: string) => [...all].filter(([date]) => date >= first && date <= last).map(([, routine]) => routine);
-  const routines = between(from, to);
+  const choices = choicesOf(hub);
+  const oldest = addDays(now, -KEEP_DAYS);
+  const routines = routinesBetween(hub, oldest, now);
+  const facts = factsBetween(hub, oldest, now);
+  const within = <T>(all: Map<string, T>, first: string, last: string) => [...all].filter(([date]) => date >= first && date <= last);
+  const between = (first: string, last: string): Sum[] => {
+    const dates = new Set([...within(facts, first, last), ...within(routines, first, last)].map(([date]) => date));
+    return [...dates].map((date) => dayTime(facts.get(date), routines.get(date)?.blocks ?? [], choices));
+  };
+  const days = between(from, to);
   const previous = between(earlier.from, earlier.to);
+  const sorted = within(routines, from, to).map(([, routine]) => routine);
 
   const planned = { total: 0, done: 0, moved: 0, missed: 0 };
-  const wasted = new Map<string, number>();
-  for (const block of routines.flatMap((routine) => routine.blocks)) {
-    if (block.plan) {
-      planned.total += 1;
-      planned[block.plan.result] += 1;
-    }
-    for (const app of block.apps) wasted.set(app.name, (wasted.get(app.name) ?? 0) + app.wasted);
+  for (const { plan } of sorted.flatMap((routine) => routine.blocks)) {
+    if (!plan) continue;
+    planned.total += 1;
+    planned[plan.result] += 1;
   }
 
   const last = to < now ? to : now;
   const parts = partsOf(from, last, period === "week" ? "day" : period === "month" ? "week" : "month").map((part) => {
     const some = between(part.from, part.to);
-    return { ...part, sorted_days: some.length, totals: total(some) };
+    return { ...part, days_with_data: some.length, totals: total(some) };
   });
 
   return {
     from,
     to,
     days_so_far: daysBetween(from, last) + 1,
-    sorted_days: routines.length,
-    totals: total(routines),
-    per_sorted_day: average(routines),
-    before: previous.length ? { ...earlier, sorted_days: previous.length, per_sorted_day: average(previous) } : null,
+    days_with_data: days.length,
+    sorted_days: sorted.length,
+    totals: total(days),
+    per_day: average(days),
+    before: previous.length ? { ...earlier, days_with_data: previous.length, per_day: average(previous) } : null,
     planned,
-    streaks: streaks(all, factsBetween(hub, addDays(now, -KEEP_DAYS), now), last),
-    top_wasted_apps: [...wasted]
-      .filter(([, minutes]) => minutes > 0)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10)
-      .map(([name, minutes]) => ({ name, minutes })),
+    streaks: streaks(routines, facts, last),
+    top_wasted_apps: wastedApps(within(facts, from, to).map(([, day]) => day), sorted, choices),
     parts,
   };
 }
