@@ -757,6 +757,21 @@ describe("routine", () => {
     expect(stats.data).toMatchObject({ per_day: { productive: 3, personal: 11, wasted: 4, depends: 6 }, top_wasted_apps: [{ name: "Chrome", minutes: 4 }] });
   });
 
+  it("names the apps that wasted most as the phone does", async () => {
+    const { key } = await pairPhone();
+    await sync(key, [{ type: "day", date: "2026-12-13", data: morning() }]);
+    const { access_token } = await agent();
+    const top = async () => (await use(access_token, "get_routine_stats", { offset: 1 })).data.top_wasted_apps;
+    // The agent's word counts for an app that depends, up to the time the phone measured.
+    const judged = [{ name: "YouTube", min: 20, wasted: 20 }, { name: "WhatsApp", min: 5, wasted: 5 }];
+    await use(access_token, "save_routine", { date: "yesterday", blocks: [block("07:00", "07:30", "Morning", { split: { wasted: 24 }, apps: judged })] });
+    expect(await top()).toEqual([{ name: "YouTube", minutes: 9 }, { name: "WhatsApp", minutes: 5 }]);
+    await use(access_token, "set_app_category", { apps: [{ app: "YouTube", category: "personal" }, { app: "Chrome", category: "wasted" }] });
+    expect(await top()).toEqual([{ name: "WhatsApp", minutes: 5 }, { name: "Chrome", minutes: 4 }]);
+    await use(access_token, "correct_routine", { date: "yesterday", from: "07:00", to: "07:30", title: "Call", category: "personal" });
+    expect(await top()).toEqual([{ name: "Chrome", minutes: 4 }]);
+  });
+
   it("changes nothing when it isn't clear which app is meant", async () => {
     const { key } = await pairPhone();
     const day = morning();

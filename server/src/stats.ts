@@ -126,21 +126,21 @@ function total(days: Sum[], divide = 1): Sum {
 
 const average = (days: Sum[]) => total(days, days.length || 1);
 
-/** All the time in apps the owner calls a waste, and what the agent judged so in those that depend. */
+/** All the time in apps the owner calls a waste, and what the agent judged so in those that depend. As in the app's Stats. */
 function wastedApps(facts: DayFacts[], routines: Routine[], choices: Choices): { name: string; minutes: number }[] {
-  const wasted = new Map<string, number>();
-  const kinds = new Map<string, string>();
-  const add = (name: string, ms: number) => wasted.set(name, (wasted.get(name) ?? 0) + ms);
-  for (const { pkg, name, ms } of facts.flatMap((day) => day.apps)) {
-    const category = categoryOf(choices, pkg);
-    kinds.set(name, category);
-    if (category === "wasted") add(name, ms);
+  const judged = new Map<string, number>();
+  for (const block of routines.flatMap((routine) => routine.blocks)) {
+    // Where the owner corrected it, the agent's word on single apps is void.
+    if (block.by === "agent") for (const app of block.apps) judged.set(app.name, (judged.get(app.name) ?? 0) + app.wasted * MINUTE);
   }
-  for (const app of routines.flatMap((routine) => routine.blocks).flatMap((block) => block.apps)) {
-    if ((kinds.get(app.name) ?? "depends") === "depends") add(app.name, app.wasted * MINUTE);
-  }
-  return [...wasted]
-    .map(([name, ms]) => ({ name, minutes: Math.round(ms / MINUTE) }))
+  const apps = new Map<string, { name: string; ms: number }>();
+  for (const { pkg, name, ms } of facts.flatMap((day) => day.apps)) if (pkg !== "other") apps.set(pkg, { name, ms: (apps.get(pkg)?.ms ?? 0) + ms });
+  return [...apps]
+    .map(([pkg, { name, ms }]) => {
+      const category = categoryOf(choices, pkg);
+      const wasted = category === "wasted" ? ms : category === "depends" ? Math.min(judged.get(name) ?? 0, ms) : 0;
+      return { name, minutes: Math.round(wasted / MINUTE) };
+    })
     .filter(({ minutes }) => minutes > 0)
     .sort((a, b) => b.minutes - a.minutes)
     .slice(0, 10);
