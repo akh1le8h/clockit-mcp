@@ -193,6 +193,17 @@ class SchedulerTest {
         assertEquals(at("2026-12-14T07:10"), phone.alarms.set[Slot.Snooze]!!.at)
     }
 
+    @Test fun `a broken notification doesn't keep alarms from being set`() = runBlocking {
+        val phone = Phone()
+        phone.rules(alarm("a"))
+        phone.until("2026-12-14T07:00")
+        phone.scheduler.snooze()
+        phone.notices.broken = true
+        phone.rules(alarm("a"), alarm("b", "07:05"), rev = 2)
+        assertEquals(at("2026-12-14T07:05"), phone.alarms.rule("b")!!.at)
+        assertEquals("the snooze stays", at("2026-12-14T07:10"), phone.alarms.set[Slot.Snooze]!!.at)
+    }
+
     @Test fun `a reminder is shown when the engine throws`() = runBlocking {
         val phone = Phone(brain = Broken())
         phone.rules(notify("n"))

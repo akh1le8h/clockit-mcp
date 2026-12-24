@@ -114,10 +114,18 @@ class Scheduler(
             }
         }
         rows.mapNotNull { it.checkAt }.minOrNull()?.let { wanted[Slot.Check] = it to null }
-        for ((name, at) in Chores.times(now, device.zone(), store.settings())) wanted[Slot.Chore(name)] = at to null
-        nags(rules, wanted)
-        rings(now, rules, wanted)
+        // Whatever goes wrong with these, the alarms above are noted as set, so they have to be.
+        attempt("Chores") {
+            for ((name, at) in Chores.times(now, device.zone(), store.settings())) wanted[Slot.Chore(name)] = at to null
+        } ?: keep(wanted) { it is Slot.Chore }
+        attempt("Repeating reminders") { nags(rules, wanted) } ?: keep(wanted) { it is Slot.Nag }
+        attempt("Ringing and snoozed alarms") { rings(now, rules, wanted) } ?: keep(wanted) { it is Slot.Snooze }
         apply(now, wanted)
+    }
+
+    /** Leaves system alarms as they are. */
+    private fun keep(wanted: MutableMap<Slot, Pair<Long, Payload?>>, which: (Slot) -> Boolean) {
+        for ((slot, value) in set) if (which(slot) && value.first > 0) wanted.putIfAbsent(slot, value)
     }
 
     private suspend fun row(rule: Rule, before: Armed?, world: World, arrived: Boolean): Armed {
