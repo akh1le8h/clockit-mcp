@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,8 +66,6 @@ private const val DAYS_READ = 731L
 /** Apps in a day are shown one more than in longer periods, as in the design. The rest is one tap away. */
 private const val APPS_TODAY = 6
 private const val APPS = 5
-
-private const val OTHER = "other"
 
 /** Everything measured up to today, or null while it's loading. */
 @Composable
@@ -109,7 +108,7 @@ internal fun ScreenTimeScreen(clockIt: ClockIt, onApp: (String) -> Unit) {
             }
         }
         if (permissions[Permission.USAGE] == false) {
-            RowsPanel(listOf(Ask.USAGE)) { AskRow(it, granted = false) { clockIt.ask(Permission.USAGE) } }
+            UsageRow(clockIt)
         }
         if (days == null) return@Screen
         if (days.values.none { it.screenMs > 0 }) {
@@ -248,7 +247,7 @@ private fun AppsPanel(period: Period, apps: List<Usage.App>, onApp: (String) -> 
     Panel(gap = 16.dp) {
         CardHead(stringResource(if (period == Period.TODAY) R.string.apps_today else R.string.apps))
         (if (all) apps else apps.take(limit)).forEach { app ->
-            AppRow(app, app.ms.toFloat() / most, if (app.pkg == OTHER) null else ({ onApp(app.pkg) }))
+            AppRow(app, app.ms.toFloat() / most, if (app.pkg == OTHER_APPS) null else ({ onApp(app.pkg) }))
         }
         if (!all && apps.size > limit) {
             Txt(
@@ -279,8 +278,8 @@ private fun AppRow(app: Usage.App, part: Float, onClick: (() -> Unit)?) = Row(
 
 /** The first letter stands in for the app's icon, as in the design. */
 @Composable
-private fun AppTile(name: String) = Box(
-    Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(colors.surface2).clearAndSetSemantics { },
+internal fun AppTile(name: String, size: Dp = 36.dp) = Box(
+    Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(colors.surface2).clearAndSetSemantics { },
     contentAlignment = Alignment.Center,
 ) {
     LimitFontScale(1.3f) { Txt(name.trim().take(1).uppercase(), 15, Bold, colors.text2, maxLines = 1) }
@@ -371,13 +370,19 @@ private fun UnlockAverages(usage: Usage) {
 
 /** One app today, over the last seven days and by hour. */
 @Composable
-internal fun AppScreen(clockIt: ClockIt, pkg: String, onBack: () -> Unit) {
+internal fun AppScreen(clockIt: ClockIt, pkg: String, act: (suspend ClockIt.() -> Unit) -> Unit, onBack: () -> Unit) {
+    val categories by clockIt.appCategories.collectAsStateWithLifecycle()
+    var choosing by rememberSaveable { mutableStateOf(false) }
     val now by clockIt.now.collectAsStateWithLifecycle()
     val today = now.date()
     val days = measured(clockIt, today)
-    Screen(Tab.SCREEN_TIME) {
-        val app = days?.get(today)?.apps?.find { it.pkg == pkg }
-        val name = app?.name ?: days?.entries?.sortedByDescending { it.key }?.firstNotNullOfOrNull { (_, day) -> day.apps.find { it.pkg == pkg }?.name } ?: ""
+    val app = days?.get(today)?.apps?.find { it.pkg == pkg }
+    val name = app?.name ?: days?.entries?.sortedByDescending { it.key }?.firstNotNullOfOrNull { (_, day) -> day.apps.find { it.pkg == pkg }?.name } ?: ""
+    Screen(
+        Tab.SCREEN_TIME,
+        covered = choosing,
+        over = { ChoiceSheet(if (choosing) pkg else null, name, categories, act) { choosing = false } },
+    ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(R.drawable.ic_back, stringResource(R.string.back), onClick = onBack)
             AppTile(name)
@@ -410,6 +415,13 @@ internal fun AppScreen(clockIt: ClockIt, pkg: String, onBack: () -> Unit) {
             CardHead(title)
             val hours = app?.hoursMs ?: List(24) { 0L }
             HourChart(hours, hoursSummary(title, hours))
+        }
+        Panel(onClick = { choosing = true }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt(stringResource(R.string.counts_as), 15, Bold, modifier = Modifier.weight(1f))
+                ChoiceBadge(categories[pkg])
+                Chevron(20.dp, colors.muted)
+            }
         }
     }
 }

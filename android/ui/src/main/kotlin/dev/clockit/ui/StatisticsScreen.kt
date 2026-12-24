@@ -34,7 +34,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.clockit.core.Category
 import dev.clockit.core.Range
 import dev.clockit.core.RoutineStats
-import dev.clockit.core.Split
 import dev.clockit.core.Stats
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -74,6 +73,8 @@ internal fun StatisticsScreen(clockIt: ClockIt, onBack: () -> Unit) {
     val from = range.reach(range.start(date))
     val to = minOf(range.end(date), today)
     val routines by remember(clockIt, from, to) { clockIt.routines(from, to) }.collectAsStateWithLifecycle(null)
+    val categories by clockIt.appCategories.collectAsStateWithLifecycle()
+    val permissions by clockIt.permissions.collectAsStateWithLifecycle()
     val days by remember(clockIt, from, to) { clockIt.days(from, to) }.collectAsStateWithLifecycle(null)
 
     Screen(Tab.ROUTINE) {
@@ -83,7 +84,9 @@ internal fun StatisticsScreen(clockIt: ClockIt, onBack: () -> Unit) {
         }
         val sorted = routines
         val facts = days
-        val stats = if (sorted == null || facts == null) null else remember(range, date, today, sorted, facts) { Stats.routine(range, date, today, sorted, facts) }
+        val stats = if (sorted == null || facts == null) null else remember(range, date, today, sorted, facts, categories) {
+            Stats.routine(range, date, today, sorted, facts, categories)
+        }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Segments(Range.entries, range, { it.label() }, 8.dp) {
                 range = it
@@ -93,21 +96,15 @@ internal fun StatisticsScreen(clockIt: ClockIt, onBack: () -> Unit) {
                 Step("‹", stringResource(R.string.previous_period), true) { steps++ }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Txt(range.heading(date), 15, Bold, align = TextAlign.Center)
-                    if (stats != null) {
-                        val count = stats.sortedDays
-                        Txt(
-                            if (count == 0) stringResource(R.string.no_days_sorted)
-                            else stringResource(R.string.days_sorted, days(count)) + " · " + stringResource(range.compared()),
-                            12, Medium, colors.muted, align = TextAlign.Center,
-                        )
-                    }
+                    if (stats?.splitChange != null) Txt(stringResource(range.compared()), 12, Medium, colors.muted, align = TextAlign.Center)
                 }
                 Step("›", stringResource(R.string.next_period), steps > 0) { steps-- }
             }
         }
         if (stats == null) return@Screen
-        if (stats.sortedDays == 0) {
-            Notice(R.drawable.ic_agent, stringResource(R.string.nothing_sorted), stringResource(R.string.nothing_sorted_text), line = colors.border)
+        if (permissions[Permission.USAGE] == false) UsageRow(clockIt)
+        if (stats.measuredDays == 0) {
+            if (permissions[Permission.USAGE] != false) Notice(R.drawable.ic_chart, stringResource(R.string.nothing_measured), line = colors.border)
             return@Screen
         }
         TimeSplit(stats)
@@ -190,13 +187,18 @@ private fun TimeSplit(stats: RoutineStats) = Panel(line = colors.border, gap = 1
     val title = stringResource(R.string.time_split)
     CardHead(title, stringResource(R.string.avg_a_day))
     val change = stats.splitChange
-    SplitNumbers(stats.split, if (change == null) null else ({ changeText(change.of(it)) }))
+    SplitNumbers(stats.split, below = if (change == null) null else ({ changeText(change.of(it)) }))
+    if (stats.depends > 0) OpenTime(stats.depends)
     val names = Category.entries.associateWith { it.label() }
-    fun Split.words() = Category.entries.filter { of(it) > 0 }.joinToString { "${short(of(it))} ${names.getValue(it).lowercase()}" }
+    val depends = stringResource(R.string.depends).lowercase()
+    fun RoutineStats.Bar.words() = (
+        Category.entries.filter { split.of(it) > 0 }.map { "${short(split.of(it))} ${names.getValue(it).lowercase()}" } +
+            if (this.depends > 0) listOf("${short(this.depends)} $depends") else emptyList()
+        ).joinToString()
     StackChart(
-        stats.bars.map { Stack(it.label, listOf(it.split.wasted, it.split.personal, it.split.productive).map(Int::toLong), it.current) },
-        listOf(colors.danger, colors.personal, colors.productive),
-        "$title: " + stats.bars.filter { it.split.words().isNotEmpty() }.joinToString(". ") { "${it.label} ${it.split.words()}" },
+        stats.bars.map { Stack(it.label, listOf(it.depends, it.split.wasted, it.split.personal, it.split.productive).map(Int::toLong), it.current) },
+        listOf(colors.muted, colors.danger, colors.personal, colors.productive),
+        "$title: " + stats.bars.filter { it.words().isNotEmpty() }.joinToString(". ") { "${it.label} ${it.words()}" },
     )
 }
 
@@ -312,14 +314,16 @@ private fun TopApps(apps: List<RoutineStats.TopApp>) = Panel(line = colors.borde
     val most = apps.maxOf { it.minutes }.coerceAtLeast(1)
     val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     apps.forEach { app ->
-        val wasted = if (app.wasted > 0) stringResource(R.string.of_which_wasted, brief(app.wasted)) else null
+        // The agent may have called part of an app that depends wasted
+        val wasted = if (app.category == null && app.wasted > 0) ", " + stringResource(R.string.of_which_wasted, brief(app.wasted)) else ""
+        val said = choiceLabel(app.category) + wasted
         Row(
             Modifier.fillMaxWidth().semantics(mergeDescendants = true) { },
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Txt(app.name, 13, SemiBold, modifier = Modifier.width(78.dp * scale), maxLines = 1)
-            AppBar(app, most, Modifier.weight(1f).clearAndSetSemantics { if (wasted != null) contentDescription = wasted })
+            AppBar(app, most, Modifier.weight(1f).clearAndSetSemantics { contentDescription = said })
             Txt(if (app.minutes < 60) brief(app.minutes) else short(app.minutes), 13, Bold, colors.text2, Modifier.width(44.dp * scale), align = TextAlign.End)
         }
     }
@@ -329,8 +333,9 @@ private fun TopApps(apps: List<RoutineStats.TopApp>) = Panel(line = colors.borde
 private fun AppBar(app: RoutineStats.TopApp, most: Int, modifier: Modifier) = Box(modifier.height(8.dp)) {
     val part = app.minutes.toFloat() / most
     Row(Modifier.fillMaxWidth(part.coerceIn(0.02f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp))) {
-        Part(app.wasted, colors.danger)
-        Part(app.minutes - app.wasted, colors.blue.copy(alpha = 0.7f))
+        val judged = if (app.category == null) app.wasted.coerceAtMost(app.minutes) else 0
+        Part(judged, colors.danger)
+        Part(app.minutes - judged, choiceColor(app.category))
     }
 }
 

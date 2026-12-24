@@ -52,6 +52,8 @@ import dev.clockit.core.Category
 import dev.clockit.core.DayFacts
 import dev.clockit.core.Routine
 import dev.clockit.core.Split
+import dev.clockit.core.Sum
+import dev.clockit.core.Totals
 import dev.clockit.core.Words
 import java.time.LocalDate
 
@@ -60,7 +62,9 @@ private const val DAYS_BACK = 365L
 private const val TITLE_LIMIT = 80
 
 @Composable
-internal fun RoutineScreen(clockIt: ClockIt, act: (suspend ClockIt.() -> Unit) -> Unit, onStatistics: () -> Unit) {
+internal fun RoutineScreen(clockIt: ClockIt, act: (suspend ClockIt.() -> Unit) -> Unit, onApps: () -> Unit, onStatistics: () -> Unit) {
+    val categories by clockIt.appCategories.collectAsStateWithLifecycle()
+    val permissions by clockIt.permissions.collectAsStateWithLifecycle()
     val now by clockIt.now.collectAsStateWithLifecycle()
     val today = now.date()
     // Null follows today, so the page moves on at midnight
@@ -80,7 +84,7 @@ internal fun RoutineScreen(clockIt: ClockIt, act: (suspend ClockIt.() -> Unit) -
         Tab.ROUTINE,
         covered = block != null,
         over = {
-            CorrectionSheet(block, { correcting = null }) { title, category ->
+            CorrectionSheet(block, block?.let { Totals.block(it, day?.facts, categories) } ?: Sum(), { correcting = null }) { title, category ->
                 if (block != null) act { correctRoutine(date, block.from, block.to, title, category) }
                 correcting = null
             }
@@ -102,34 +106,60 @@ internal fun RoutineScreen(clockIt: ClockIt, act: (suspend ClockIt.() -> Unit) -
         }
         if (day == null) return@Screen
         val routine = day.routine
-        if (routine != null) TotalsPanel(routine.totals) else {
-            Notice(R.drawable.ic_agent, stringResource(R.string.waiting_for_agent), stringResource(R.string.waiting_totals))
-        }
+        if (permissions[Permission.USAGE] == false) UsageRow(clockIt)
+        TotalsPanel(remember(day, categories) { Totals.day(day.facts, routine, categories) }, anyChosen = categories.isNotEmpty(), onApps)
         Title(stringResource(R.string.timeline), 15, weight = Bold)
         if (routine != null) {
             Column(Modifier.fillMaxWidth()) {
-                routine.blocks.forEachIndexed { i, item -> BlockItem(item, last = i == routine.blocks.lastIndex) { correcting = item.id } }
+                routine.blocks.forEachIndexed { i, item ->
+                    BlockItem(item, Totals.block(item, day.facts, categories), last = i == routine.blocks.lastIndex) { correcting = item.id }
+                }
             }
         } else {
-            RawTimeline(day)
+            RawTimeline(day, categories)
         }
     }
 }
 
+/** The day's totals. Leads to the choice of what each app counts as, and says so plainly until there is one. */
 @Composable
-private fun TotalsPanel(totals: Split) = Panel(gap = 14.dp) {
-    SplitNumbers(totals)
-    SplitBar(
-        listOf(totals.productive.toLong() to colors.productive, totals.personal.toLong() to colors.personal, totals.wasted.toLong() to colors.danger),
-        Modifier.clearAndSetSemantics { },
-    )
+private fun TotalsPanel(totals: Sum, anyChosen: Boolean, onApps: () -> Unit) {
+    val label = stringResource(R.string.choose_apps)
+    Panel(gap = 14.dp, clickLabel = label, onClick = onApps) {
+        Box(Modifier.fillMaxWidth()) {
+            SplitNumbers(totals.split(), merged = false)
+            if (anyChosen) Sym(R.drawable.ic_chevron, Modifier.align(Alignment.TopEnd), size = 20.dp, tint = colors.muted)
+        }
+        SplitBar(totals.parts(), Modifier.clearAndSetSemantics { })
+        if (totals.depends > 0) OpenTime(totals.depends)
+        if (!anyChosen) {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.accentSoft).padding(horizontal = 16.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Txt(label, 15, Bold, colors.accent, align = TextAlign.Center)
+            }
+        }
+    }
 }
 
-/** The three totals next to each other, with an optional line below each. */
+/** "Depends 45m": time that nothing has decided yet. */
 @Composable
-internal fun SplitNumbers(split: Split, below: (@Composable (Category) -> String?)? = null) {
+internal fun OpenTime(minutes: Int) = Txt("${stringResource(R.string.depends)} ${brief(minutes)}", 12, Bold, colors.muted)
+
+internal fun Sum.split() = Split(productive, personal, wasted)
+
+/** For a bar, in the order of the numbers above it. */
+@Composable
+internal fun Sum.parts() = listOf(
+    productive.toLong() to colors.productive, personal.toLong() to colors.personal, wasted.toLong() to colors.danger, depends.toLong() to colors.muted,
+)
+
+/** The three totals next to each other, with an optional line below each. [merged] lets a screen reader stop at each of them. */
+@Composable
+internal fun SplitNumbers(split: Split, merged: Boolean = true, below: (@Composable (Category) -> String?)? = null) {
     val item: @Composable (Category, Modifier) -> Unit = { category, modifier ->
-        Column(modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(if (merged) modifier.semantics(mergeDescendants = true) { } else modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Txt(category.label(), 12, SemiBold, colors.text2)
             Txt(short(split.of(category)), 20, ExtraBold, category.color())
             below?.invoke(category)?.let { Txt(it, 12, Medium, colors.muted) }
@@ -227,7 +257,7 @@ private fun ItemHead(title: String, right: String?, color: Color = colors.text) 
     }
 
 @Composable
-private fun BlockItem(block: Routine.Block, last: Boolean, onClick: () -> Unit) {
+private fun BlockItem(block: Routine.Block, sum: Sum, last: Boolean, onClick: () -> Unit) {
     val unlogged = block.kind == BlockKind.UNLOGGED
     val missed = block.plan?.result == Routine.Result.MISSED
     val length = brief(minutes(block.from, block.to))
@@ -240,24 +270,33 @@ private fun BlockItem(block: Routine.Block, last: Boolean, onClick: () -> Unit) 
         if (unlogged) {
             Txt(stringResource(R.string.tell_your_agent), 13, Medium)
         } else {
-            val parts = Category.entries.map { it to block.split.of(it) }.filter { it.second > 0 }
             // One category needs no minutes, unless they stand for less than the plan
-            if (parts.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                parts.forEach { (category, minutes) ->
-                    val name = category.label()
-                    Txt(if (parts.size == 1 && !missed) name else "${brief(minutes)} ${name.lowercase()}", 12, Bold, category.color())
-                }
-            }
+            Parts(sum, minutes = missed)
+        }
+    }
+}
+
+/** "15m personal  9m wasted", or only "Personal" when all of it is and [minutes] aren't asked for. */
+@Composable
+private fun Parts(sum: Sum, minutes: Boolean = false) {
+    val parts = CHOICES.map { it to (if (it == null) sum.depends else sum.split().of(it)) }.filter { it.second > 0 }
+    if (parts.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        parts.forEach { (category, amount) ->
+            val name = choiceLabel(category)
+            Txt(if (parts.size == 1 && !minutes) name else "${brief(amount)} ${name.lowercase()}", 12, Bold, choiceColor(category))
         }
     }
 }
 
 /** Something measured, before the agent has made sense of it. */
-private class Raw(val from: Long, val to: Long, val kind: BlockKind, val title: String, val detail: String?, val allDay: Boolean = false)
+private class Raw(
+    val from: Long, val to: Long, val kind: BlockKind, val title: String, val detail: String?, val allDay: Boolean = false, val session: DayFacts.Session? = null,
+)
 
-/** What the phone knows by itself: phone sessions, laptop use and calendar events, without categories. */
+/** What the phone knows by itself: phone sessions, laptop use and calendar events. */
 @Composable
-private fun RawTimeline(day: RoutineDay) {
+private fun RawTimeline(day: RoutineDay, categories: Map<String, Category>) {
     val phone = stringResource(R.string.phone)
     val laptop = stringResource(R.string.laptop)
     val untitled = stringResource(R.string.untitled)
@@ -266,12 +305,12 @@ private fun RawTimeline(day: RoutineDay) {
     val items = remember(day, phone, laptop) {
         val facts = day.facts
         val names = facts?.apps.orEmpty().associate { it.pkg to it.name }
-        facts?.sessions.orEmpty().map { Raw(it.from, it.to, BlockKind.PHONE, phone, it.apps(names)) } +
+        facts?.sessions.orEmpty().map { Raw(it.from, it.to, BlockKind.PHONE, phone, it.apps(names), session = it) } +
             day.laptop.map { Raw(it.from, it.to, BlockKind.WORK, laptop, null) } +
             day.events.filter { !it.declined }.map { Raw(it.start, it.end, BlockKind.OTHER, it.title.ifBlank { untitled }, it.calendar?.takeIf(String::isNotBlank)?.let { name -> inCalendar.format(name) }, it.allDay) }
     }.sortedWith(compareBy<Raw> { !it.allDay }.thenBy { it.from })
     if (items.isEmpty()) {
-        Notice(R.drawable.ic_routine, stringResource(R.string.nothing_measured), stringResource(R.string.nothing_measured_text))
+        Notice(R.drawable.ic_routine, stringResource(R.string.nothing_measured))
         return
     }
     val allDay = stringResource(R.string.all_day)
@@ -280,6 +319,8 @@ private fun RawTimeline(day: RoutineDay) {
             TimelineItem(if (item.allDay) "" else Words.time(item.from, zone()), item.kind.color(), hollow = false, last = i == items.lastIndex, onClick = null) {
                 ItemHead(item.title, if (item.allDay) allDay else brief(minutes(item.from, item.to).coerceAtLeast(1)))
                 item.detail?.let { Txt(it, 12, Medium, colors.text2) }
+                // Before the first choice, everything depends
+                if (item.session != null && categories.isNotEmpty()) Parts(Totals.session(item.session, categories))
             }
         }
     }
@@ -292,16 +333,18 @@ private fun DayFacts.Session.apps(names: Map<String, String>): String? =
 
 /** Changes what a block counts as. For time nobody logged, it also asks what the owner did. */
 @Composable
-private fun BoxScope.CorrectionSheet(block: Routine.Block?, onDismiss: () -> Unit, onSave: (String, Category) -> Unit) {
+private fun BoxScope.CorrectionSheet(block: Routine.Block?, sum: Sum, onDismiss: () -> Unit, onSave: (String, Category) -> Unit) {
     val heading = stringResource(R.string.what_did_you_do)
     SheetHost(block, title = { if (it.kind == BlockKind.UNLOGGED) heading else it.title }, onDismiss = onDismiss) { shown ->
         val unlogged = shown.kind == BlockKind.UNLOGGED
-        val before = Category.entries.filter { shown.split.of(it) > 0 }.maxByOrNull { shown.split.of(it) }
-        val whole = Category.entries.count { shown.split.of(it) > 0 } == 1
+        // As it was when the sheet opened, so that nothing jumps while it closes
+        val split = remember(shown.id) { sum.split() }
+        val before = Category.entries.filter { split.of(it) > 0 }.maxByOrNull(split::of)
+        val whole = remember(shown.id) { sum.depends == 0 } && Category.entries.count { split.of(it) > 0 } == 1
         var title by rememberSaveable(shown.id) { mutableStateOf("") }
         var category by rememberSaveable(shown.id) { mutableStateOf(before) }
         val span = "${Words.time(shown.from, zone())} – ${Words.time(shown.to, zone())} · ${brief(minutes(shown.from, shown.to))}"
-        Txt(if (unlogged) span else stringResource(R.string.counts_as, span), 13, Medium, colors.text2)
+        Txt(span, 13, Medium, colors.text2)
         if (unlogged) {
             val hint = stringResource(R.string.for_example_lunch)
             BasicTextField(
@@ -334,6 +377,5 @@ private fun BoxScope.CorrectionSheet(block: Routine.Block?, onDismiss: () -> Uni
             { if (chosen != null) onSave(if (unlogged) title.trim() else shown.title, chosen) },
             Modifier.fillMaxWidth(), enabled = ready,
         )
-        if (unlogged) Txt(stringResource(R.string.or_tell_your_agent), 13, Medium, colors.muted, Modifier.fillMaxWidth(), align = TextAlign.Center)
     }
 }

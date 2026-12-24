@@ -38,12 +38,23 @@ internal class ScreenshotTest(private val shot: Shot) {
     companion object {
         private val dark = Look(Theme.DARK)
 
-        private fun screens(days: Map<LocalDate, DayFacts>) = FakeClockIt("2026-12-13T23:20").apply { stored.value = days }
-        private fun routine() = FakeClockIt("2026-12-13T22:07").apply { sorted.value = Design.routines() }
+        private fun screens(days: Map<LocalDate, DayFacts>) = FakeClockIt("2026-12-13T23:20").apply {
+            stored.value = days
+            appCategories.value = Design.choices
+        }
+        private fun routine() = FakeClockIt("2026-12-13T22:07").apply {
+            sorted.value = Design.routines()
+            appCategories.value = Design.choices
+        }
         private fun statistics() = FakeClockIt("2026-12-13T22:07").apply {
             val (facts, routines) = Design.statistics()
             stored.value = facts
             sorted.value = routines
+            appCategories.value = Design.statisticsChoices
+        }
+        private fun raw() = FakeClockIt("2026-12-13T22:07").apply {
+            raw = Design::rawDay
+            appCategories.value = Design.choices
         }
         private fun fresh() = FakeClockIt("2026-12-13T21:05").apply {
             connection.value = connection.value.copy(state = Connection.State.NOT_PAIRED, agentConnected = false)
@@ -194,12 +205,42 @@ internal class ScreenshotTest(private val shot: Shot) {
             Shot("state-screen-dark") { app(screens(Design.daysForToday()).apply { look.value = dark }, Start.ScreenTime, height = 1091) },
             Shot("state-screen-empty") { app(screens(emptyMap()).apply { permissions.value = mapOf(Permission.USAGE to false) }, Start.ScreenTime) },
             Shot("state-screen-large") { app(screens(Design.daysForToday()), Start.ScreenTime, height = 1900, fontScale = 2f) },
-            Shot("state-routine-raw") { app(FakeClockIt("2026-12-13T22:07").apply { raw = Design::rawDay }, Start.Routine, height = 900) },
+            Shot("state-routine-raw") { app(raw(), Start.Routine, height = 900) },
+            Shot("state-routine-none-chosen") { app(raw().apply { appCategories.value = emptyMap() }, Start.Routine, height = 900) },
+            Shot("state-routine-none-chosen-dark") {
+                app(raw().apply { appCategories.value = emptyMap(); look.value = Look(Theme.DARK, Accent.TEAL) }, Start.Routine, height = 900)
+            },
+            Shot("state-routine-none-chosen-large") { app(raw().apply { appCategories.value = emptyMap() }, Start.Routine, height = 1500, fontScale = 2f) },
+            Shot("state-routine-nothing") {
+                app(FakeClockIt("2026-12-13T22:07").apply { permissions.value += Permission.USAGE to false }, Start.Routine)
+            },
+            Shot("state-apps") { app(screens(Design.daysForToday()), Start.Routine); tapLabeled("Choose apps") },
+            Shot("state-apps-sheet") { app(screens(Design.daysForToday()), Start.Routine); tapLabeled("Choose apps"); tap("Chrome") },
+            Shot("state-apps-dark") {
+                app(screens(Design.daysForToday()).apply { look.value = Look(Theme.DARK, Accent.OCEAN) }, Start.Routine)
+                tapLabeled("Choose apps")
+                tap("YouTube")
+            },
+            Shot("state-apps-large") { app(screens(Design.daysForToday()), Start.Routine, height = 1700, fontScale = 2f); tapLabeled("Choose apps") },
+            Shot("state-apps-small") { app(screens(Design.daysForToday()), Start.Routine, width = 320); tapLabeled("Choose apps") },
+            Shot("state-apps-no-access") {
+                app(FakeClockIt().apply { permissions.value += Permission.USAGE to false }, Start.Routine)
+                tapLabeled("Choose apps")
+            },
+            Shot("state-app-sheet") { app(screens(Design.daysForToday()), Start.ScreenTime, height = 800); tap("YouTube"); tap("Counts as") },
             Shot("state-routine-dark") { app(routine().apply { look.value = dark }, Start.Routine, height = 1362) },
             Shot("state-routine-large") { app(routine(), Start.Routine, height = 2600, fontScale = 2f) },
             Shot("state-routine-correct") { app(routine(), Start.Routine, height = 1362); tap("Morning on phone") },
             Shot("state-routine-unlogged") { app(routine(), Start.Routine, height = 1362); tap("Not logged") },
             Shot("state-statistics-empty") { app(routine().apply { sorted.value = emptyMap() }, Start.Routine); tapLabel("Statistics") },
+            Shot("state-statistics-chosen") {
+                app(statistics().apply { sorted.value = emptyMap(); appCategories.value = Design.choices }, Start.Routine, height = 1400)
+                tapLabel("Statistics")
+            },
+            Shot("state-statistics-none-chosen") {
+                app(statistics().apply { sorted.value = emptyMap(); appCategories.value = emptyMap() }, Start.Routine, height = 1400)
+                tapLabel("Statistics")
+            },
             Shot("state-statistics-dark") { app(statistics().apply { look.value = Look(Theme.DARK, Accent.IRIS) }, Start.Routine, height = 1567); tapLabel("Statistics") },
             Shot("state-statistics-month") { app(statistics(), Start.Routine, height = 1567); tapLabel("Statistics"); tap("Month") },
             Shot("state-statistics-large") { app(statistics(), Start.Routine, height = 3000, fontScale = 2f); tapLabel("Statistics") },

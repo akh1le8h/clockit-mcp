@@ -2,6 +2,7 @@ package dev.clockit.ui
 
 import dev.clockit.core.BlockKind
 import dev.clockit.core.CalendarEvent
+import dev.clockit.core.Category
 import dev.clockit.core.DayFacts
 import dev.clockit.core.During
 import dev.clockit.core.How
@@ -51,6 +52,9 @@ object Design {
 
     // Screen time
 
+    /** What the owner said apps are. Chrome, Instagram, Spotify and Figma depend. */
+    val choices = mapOf("com.example.youtube" to Category.WASTED, "com.example.whatsapp" to Category.PERSONAL)
+
     private fun pkg(name: String) = "com.example." + name.lowercase()
 
     private fun spread(px: Map<Int, Int>, minutes: Double): List<Long> {
@@ -85,6 +89,8 @@ object Design {
     private fun app(name: String, minutes: Double, opens: Int = 5, last: String? = null, px: Map<Int, Int> = emptyMap()) =
         DayFacts.AppDay(pkg(name), name, (minutes * MIN).toLong(), opens, last?.let(::at), spread(px, minutes))
 
+    private val usual = listOf(app("WhatsApp", 40.0), app("Instagram", 30.0), app("Figma", 20.0), app("Spotify", 12.0))
+
     /** Screen time today, with the weeks before that the averages come from. */
     fun daysForToday(): Map<LocalDate, DayFacts> = (0L..28L).associate { back ->
         val day = today.minusDays(back)
@@ -100,8 +106,8 @@ object Design {
                 ),
                 spread(hours.withIndex().associate { it.index + 7 to it.value }, 252.0),
             )
-            i >= 0 -> facts(day, 307.0, 40, listOf(app("YouTube", youTube[i].toDouble()), app("Chrome", chrome[i].toDouble())))
-            else -> facts(day, 307.0, 40, listOf(app("YouTube", 60.0), app("Chrome", 34.6)))
+            i >= 0 -> facts(day, 307.0, 40, listOf(app("YouTube", youTube[i].toDouble()), app("Chrome", chrome[i].toDouble())) + usual)
+            else -> facts(day, 307.0, 40, listOf(app("YouTube", 60.0), app("Chrome", 34.6)) + usual)
         }
     }
 
@@ -222,6 +228,9 @@ object Design {
 
     private fun List<Int>.scaled(day: Int, average: Int) = (this[day] * average * 7.0 / sum()).toInt() + if (day == 0) average * 7 - sumOf { (it * average * 7.0 / sum()).toInt() } else 0
 
+    /** The choices that lead to the totals in the design. The agent has judged YouTube and Instagram. */
+    val statisticsChoices = mapOf("com.example.whatsapp" to Category.PERSONAL, "com.example.chrome" to Category.PRODUCTIVE)
+
     fun statistics(): Pair<Map<LocalDate, DayFacts>, Map<LocalDate, Routine>> {
         val facts = mutableMapOf<LocalDate, DayFacts>()
         val routines = mutableMapOf<LocalDate, Routine>()
@@ -233,7 +242,10 @@ object Design {
             facts[day] = facts(
                 day, listOf(232, 253, 265, 280)[week].toDouble(), if (week == 0) 62 else 71,
                 listOf(app("YouTube", 94.0), app("WhatsApp", 48.0), app("Instagram", 37.0), app("Chrome", 21.0)),
-            ).copy(first30MinMs = if (quiet) 0 else 10 * MIN)
+            ).copy(
+                first30MinMs = if (quiet) 0 else 10 * MIN,
+                sessions = listOf(session(day, "19:00", "22:00", "YouTube" to 94, "WhatsApp" to 48, "Instagram" to 37, "Chrome" to 21)),
+            )
             val totals = if (week == 0) Split(productive.scaled(i, 250), personal.scaled(i, 192), wasted.scaled(i, 112)) else Split(223, 184, 136)
             // 17 planned events in the week, 14 of them happened
             val plans = if (week > 0) 0 else if (i < 3) 3 else 2
@@ -242,7 +254,9 @@ object Design {
                 listOf(
                     Routine.Block("body", at(day, "07:00"), at(day, "08:45"), "Gym", kind = BlockKind.BODY, split = Split(personal = 105), habit = if (week == 0 && i < 5) "Gym" else null),
                     Routine.Block(
-                        "phone", at(day, "19:00"), at(day, "21:00"), "Evening on phone", kind = BlockKind.PHONE, split = totals,
+                        // What the gym and the chosen apps (WhatsApp, Chrome) don't already make up
+                        "phone", at(day, "13:00"), at(day, "23:59"), "Afternoon and evening", kind = BlockKind.PHONE,
+                        split = Split(totals.productive - 21, totals.personal - 105 - 48, totals.wasted),
                         apps = listOf(Routine.App("YouTube", 94, 78), Routine.App("Instagram", 37, 34)),
                     ),
                 ) + (0 until plans).map {

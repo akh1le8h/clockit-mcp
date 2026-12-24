@@ -124,6 +124,9 @@ How `android/core` reads the places the contract leaves open.
 - **"Done" on a page of the Days sheet applies the choice at once.** Back leads to the list of options instead. Suggested before the first choice are tomorrow, tomorrow's weekday and the one three days later, and that day of the month.
 - **Home has one card for the first sleep rule**, and lists the others below, waiting prompts first. If a missing permission can keep an alarm or rule from working, that shows above it, with the way to fix it.
 - **"Pair with your agent again" shows the connector URL and the steps.** The design says "Shows a new pairing code", but the code is for the phone. Tapping "Server" opens a sheet with the setup page and "Disconnect".
+- **"Apps" is a page the design doesn't have.** It lists what was used in the last 28 days with the time a day and a badge, and opens the design's sheet with radio rows. The totals card on Routine leads there, with a "Choose apps" button in it until the first choice, and so do Settings and "Counts as" on an app's page.
+- **Phone sessions show what they count as only after the first choice.** Before that, each would just say "Depends".
+- **In Top apps the colour is the app's category**, not the design's blue. An app that depends is grey, with the part the agent called wasted in red.
 - **Full-screen alarms have a row in Settings only when they aren't allowed.** The design has no row for them.
 - **A phone use dot on the timeline is always orange.** It would look like work if it followed the Ocean accent.
 - **In dark mode the accents are lighter, with dark text on them**, because the light ones are too dim to read there.

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import dev.clockit.core.Category
 import dev.clockit.core.How
 import dev.clockit.core.Repeat
 import dev.clockit.core.RuleStatus
@@ -237,34 +238,115 @@ class BehaviourTest {
         assertEquals("correct 2026-12-13 Walk with Sam PERSONAL", fake.calls.last())
     }
 
-    @Test fun `an unsorted day has no totals, only what was measured`() {
-        FakeClockIt("2026-12-13T22:07").apply { raw = Design::rawDay }.open(Start.Routine)
-        assertShown("Waiting for your agent")
+    @Test fun `an unsorted day has totals from the chosen apps`() {
+        val fake = FakeClockIt("2026-12-13T22:07").apply { raw = Design::rawDay; appCategories.value = Design.choices }.open(Start.Routine)
+        // YouTube 70, WhatsApp 30, Chrome 20
+        assertShown("1h 10m")
+        assertShown("30m")
+        assertShown("Depends 20m")
         assertShown("WhatsApp 11m · YouTube 9m · Chrome 4m")
+        assertShown("11m personal")
+        assertShown("9m wasted")
+        assertShown("4m depends")
         assertShown("Laptop")
         assertShown("Gym")
         // Not just "Personal", which would look like the category
         assertShown("Calendar: Personal")
-        assertGone("Productive")
-        assertGone("Wasted")
+        assertGone("agent")
+        assertGone("Choose apps")
+        harness.compose.runOnIdle { fake.appCategories.value += "com.example.chrome" to Category.PRODUCTIVE }
+        assertGone("Depends")
+        assertShown("4m productive")
     }
 
-    @Test fun `statistics say how many days are sorted, and when none is`() {
+    @Test fun `choosing what an app counts as, from Routine`() {
+        val fake = FakeClockIt("2026-12-13T22:07").apply { raw = Design::rawDay; stored.value = Design.daysForToday() }.open(Start.Routine)
+        with(harness) {
+            assertShown("Choose apps")
+            assertShown("Depends 2h")
+            assertGone("4m depends")
+            tapLabeled("Choose apps")
+            assertGone("Timeline")
+            tap("YouTube")
+            text("Depends").assertIsSelected()
+            tap("Wasted")
+            assertTrue("Only Done applies it", fake.appCategories.value.isEmpty())
+            tap("Done")
+            assertEquals("category com.example.youtube WASTED", fake.calls.last())
+            assertShown("Wasted")
+            tapLabel("Back")
+        }
+        assertShown("1h 10m")
+        assertGone("Choose apps")
+        assertShown("Depends 50m")
+    }
+
+    @Test fun `closing the sheet keeps the choice, and Depends takes it back`() {
+        val fake = FakeClockIt("2026-12-13T23:20").apply { stored.value = Design.daysForToday(); appCategories.value = Design.choices }.open(Start.ScreenTime)
+        with(harness) {
+            tap("YouTube")
+            assertShown("Counts as")
+            tap("Counts as")
+            text("Wasted").assertIsSelected()
+            tap("Personal")
+            back()
+            assertEquals(Category.WASTED, fake.appCategories.value["com.example.youtube"])
+            tap("Counts as")
+            text("Wasted").assertIsSelected()
+            tap("Depends")
+            tap("Done")
+        }
+        assertEquals("category com.example.youtube null", fake.calls.last())
+        assertShown("Depends")
+    }
+
+    @Test fun `apps are listed by use, and Settings leads to them`() {
+        val fake = FakeClockIt("2026-12-13T23:20").apply { stored.value = Design.daysForToday(); appCategories.value = Design.choices }.open()
+        with(harness) {
+            tapLabel("Settings")
+            assertShown("2 chosen")
+            tap("Apps")
+        }
+        val names = listOf("YouTube", "WhatsApp", "Chrome", "Instagram", "Figma", "Spotify")
+        assertEquals(names, usedApps(fake.stored.value, Design.today).map { it.name })
+        val tops = names.map { harness.text(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(tops.sorted(), tops)
+        assertGone("Routine")
+    }
+
+    @Test fun `without usage access the apps page and Routine offer it`() {
+        val fake = FakeClockIt("2026-12-13T22:07").apply { permissions.value += Permission.USAGE to false }.open(Start.Routine)
+        harness.tap("Allow usage access")
+        assertEquals("ask USAGE", fake.calls.last())
+        harness.tapLabeled("Choose apps")
+        assertShown("Allow usage access")
+        assertGone("No apps used yet")
+    }
+
+    @Test fun `statistics don't wait for sorted days`() {
         val fake = FakeClockIt("2026-12-13T22:07")
         val (facts, routines) = Design.statistics()
         fake.stored.value = facts
         fake.sorted.value = routines
+        fake.appCategories.value = Design.statisticsChoices
         fake.open(Start.Routine)
         harness.tapLabel("Statistics")
-        assertShown("7 days sorted")
+        assertShown("4h 10m")
         assertShown("14 of 17")
+        assertGone("Depends")
         assertGone("Sleep")
         assertGone("In bed")
         harness.tapLabel("Previous period")
         assertShown("30 Nov – 6 Dec")
-        fake.sorted.value = emptyMap()
+        harness.compose.runOnIdle { fake.sorted.value = emptyMap() }
         compose.waitForIdle()
-        assertShown("No sorted days yet")
+        assertShown("Time split")
+        // YouTube and Instagram
+        assertShown("Depends 2h 11m")
+        harness.compose.runOnIdle { fake.stored.value = emptyMap() }
+        compose.waitForIdle()
+        assertGone("Time split")
+        assertShown("Nothing measured")
     }
 
     @Test fun `connecting from the first page to Home`() {

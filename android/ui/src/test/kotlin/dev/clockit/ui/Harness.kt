@@ -12,6 +12,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -68,6 +71,12 @@ internal class Harness(val compose: ComposeTestRule) {
     fun tap(text: String) = text(text).performClick().also { compose.waitForIdle() }
     fun tapLast(text: String) = lastText(text).performClick().also { compose.waitForIdle() }
     fun tapLabel(label: String) = label(label).performClick().also { compose.waitForIdle() }
+
+    /** Taps what a screen reader announces with this action. */
+    fun tapLabeled(action: String) {
+        compose.onAllNodes(SemanticsMatcher("does \"$action\"") { it.config.getOrNull(SemanticsActions.OnClick)?.label == action }).onFirst().performClick()
+        compose.waitForIdle()
+    }
 
     fun picture(): Bitmap {
         compose.waitForIdle()

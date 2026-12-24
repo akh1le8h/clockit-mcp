@@ -211,12 +211,17 @@
     <string name="productive">Productive</string>
     <string name="personal">Personal</string>
     <string name="wasted">Wasted</string>
+    <string name="depends">Depends</string>
+    <string name="choose_apps">Choose apps</string>
+    <string name="a_day">%1$s a day</string>
+    <string name="no_apps">No apps used yet</string>
+    <string name="n_chosen">%1$d chosen</string>
+    <string name="none_chosen">None chosen</string>
     <string name="previous_day">Previous day</string>
     <string name="next_day">Next day</string>
     <string name="today_date">Today, %1$s</string>
     <string name="yesterday_date">Yesterday, %1$s</string>
     <string name="timeline">Timeline</string>
-    <string name="waiting_totals">Totals show here once your agent has sorted this day. Until then, this is what your phone and laptop saw.</string>
     <string name="phone">Phone</string>
     <string name="laptop">Laptop</string>
     <string name="missed">Missed</string>
@@ -225,10 +230,8 @@
     <string name="correct">Correct</string>
     <string name="what_did_you_do">What did you do?</string>
     <string name="for_example_lunch">For example, lunch</string>
-    <string name="counts_as">%1$s. Counts as:</string>
-    <string name="or_tell_your_agent">Or just tell your agent.</string>
+    <string name="counts_as">Counts as</string>
     <string name="nothing_measured">Nothing measured</string>
-    <string name="nothing_measured_text">There is no phone or laptop use and no event on this day.</string>
 
     <!-- Statistics -->
     <string name="week">Week</string>
@@ -236,13 +239,9 @@
     <string name="year">Year</string>
     <string name="previous_period">Previous period</string>
     <string name="next_period">Next period</string>
-    <string name="no_days_sorted">No days sorted</string>
-    <string name="days_sorted">%1$s sorted</string>
-    <string name="compared_week">compared with the week before</string>
-    <string name="compared_month">compared with the month before</string>
-    <string name="compared_year">compared with the year before</string>
-    <string name="nothing_sorted">No sorted days yet</string>
-    <string name="nothing_sorted_text">Ask your agent to sort your day. Your time split, averages and streaks then show here.</string>
+    <string name="compared_week">Compared with the week before</string>
+    <string name="compared_month">Compared with the month before</string>
+    <string name="compared_year">Compared with the year before</string>
     <string name="time_split">Time split</string>
     <string name="avg_a_day">Avg a day</string>
     <string name="more">%1$s more</string>

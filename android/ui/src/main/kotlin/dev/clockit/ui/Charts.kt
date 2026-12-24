@@ -158,9 +158,12 @@ internal fun StackChart(stacks: List<Stack>, fills: List<Color>, summary: String
 
 /** Parts of a whole next to each other, with small gaps. */
 @Composable
-internal fun SplitBar(parts: List<Pair<Long, Color>>, modifier: Modifier = Modifier) = Canvas(modifier.fillMaxWidth().height(8.dp)) {
+internal fun SplitBar(parts: List<Pair<Long, Color>>, modifier: Modifier = Modifier, empty: Color = colors.surface2) = Canvas(modifier.fillMaxWidth().height(8.dp)) {
     val shown = parts.filter { it.first > 0 }
-    if (shown.isEmpty()) return@Canvas
+    if (shown.isEmpty()) {
+        drawRoundRect(empty, cornerRadius = CornerRadius(4.dp.toPx()))
+        return@Canvas
+    }
     val gap = 2.dp.toPx()
     val room = size.width - gap * (shown.size - 1)
     val total = shown.sumOf { it.first }.toFloat()

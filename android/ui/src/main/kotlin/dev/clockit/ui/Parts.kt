@@ -79,6 +79,7 @@ internal fun Panel(
     shape: Shape = CardShape,
     padding: Dp = 16.dp,
     gap: Dp = 0.dp,
+    clickLabel: String? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(
@@ -87,7 +88,7 @@ internal fun Panel(
         .clip(shape)
         .background(colors.surface)
         .then(if (line != null) Modifier.border(lineWidth, line, shape).padding(lineWidth) else Modifier)
-        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .then(if (onClick != null) Modifier.clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick) else Modifier)
         .padding(padding),
     verticalArrangement = Arrangement.spacedBy(gap),
     content = content,
@@ -321,12 +322,12 @@ internal fun Dot(color: Color, size: Dp = 8.dp) = Box(Modifier.size(size).clip(C
 
 /** What a screen says when there is nothing to show. */
 @Composable
-internal fun Notice(@DrawableRes icon: Int, title: String, text: String, line: Color? = null, action: String? = null, onAction: () -> Unit = {}) = Panel(line = line) {
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+internal fun Notice(@DrawableRes icon: Int, title: String, text: String? = null, line: Color? = null, action: String? = null, onAction: () -> Unit = {}) = Panel(line = line) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = if (text == null) Alignment.CenterVertically else Alignment.Top) {
         IconTile(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Txt(title, 16, Bold)
-            Txt(text, 13, Medium, colors.text2, leading = 1.45f)
+            if (text != null) Txt(text, 13, Medium, colors.text2, leading = 1.45f)
             if (action != null) {
                 Txt(
                     action, 14, Bold, colors.accent,

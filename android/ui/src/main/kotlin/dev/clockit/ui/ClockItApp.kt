@@ -40,6 +40,7 @@ private object Page {
     const val RULE = "rule/{id}"
     const val SCREEN_TIME = "screen-time"
     const val APP = "app/{pkg}"
+    const val APPS = "apps"
     const val ROUTINE = "routine"
     const val STATISTICS = "statistics"
     const val SETTINGS = "settings"
@@ -142,13 +143,19 @@ fun ClockItApp(
                 composable(Page.NEW_RULE) { NewRuleScreen(clockIt, act) { nav.popBackStack() } }
                 composable(Page.RULE) { entry -> RuleScreen(clockIt, entry.arguments?.getString("id").orEmpty(), act) { nav.popBackStack() } }
                 composable(Page.SCREEN_TIME) { ScreenTimeScreen(clockIt) { nav.navigate("app/$it") } }
-                composable(Page.APP) { entry -> AppScreen(clockIt, entry.arguments?.getString("pkg").orEmpty()) { nav.popBackStack() } }
-                composable(Page.ROUTINE) { RoutineScreen(clockIt, act) { nav.navigate(Page.STATISTICS) } }
+                composable(Page.APP) { entry -> AppScreen(clockIt, entry.arguments?.getString("pkg").orEmpty(), act) { nav.popBackStack() } }
+                composable(Page.ROUTINE) { RoutineScreen(clockIt, act, onApps = { nav.navigate(Page.APPS) }) { nav.navigate(Page.STATISTICS) } }
+                composable(Page.APPS) {
+                    // With the tabs from Routine, without them from Settings, like the page it was opened from
+                    val tab = rememberSaveable { if (nav.previousBackStackEntry?.destination?.route == Page.ROUTINE) Tab.ROUTINE else null }
+                    AppsScreen(clockIt, tab, act) { nav.popBackStack() }
+                }
                 composable(Page.STATISTICS) { StatisticsScreen(clockIt) { nav.popBackStack() } }
                 composable(Page.SETTINGS) {
                     SettingsScreen(
                         clockIt, version, act,
                         onBack = { nav.popBackStack() },
+                        onApps = { nav.navigate(Page.APPS) },
                         onPair = { nav.navigate(Page.PAIR) },
                         onConnect = { nav.navigate(Page.SERVER) },
                         onAgent = { nav.navigate(Page.AGENT) },

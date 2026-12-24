@@ -57,6 +57,7 @@ internal fun SettingsScreen(
     version: String,
     act: (suspend ClockIt.() -> Unit) -> Unit,
     onBack: () -> Unit,
+    onApps: () -> Unit,
     onPair: () -> Unit,
     onConnect: () -> Unit,
     onAgent: () -> Unit,
@@ -64,6 +65,7 @@ internal fun SettingsScreen(
 ) {
     val look by clockIt.look.collectAsStateWithLifecycle()
     val settings by clockIt.settings.collectAsStateWithLifecycle()
+    val categories by clockIt.appCategories.collectAsStateWithLifecycle()
     val permissions by clockIt.permissions.collectAsStateWithLifecycle()
     val connection by clockIt.connection.collectAsStateWithLifecycle()
     val now by clockIt.now.collectAsStateWithLifecycle()
@@ -100,6 +102,14 @@ internal fun SettingsScreen(
         BackBar(stringResource(R.string.settings), onBack)
         Section(R.string.appearance)
         AppearancePanel(look) { act { setLook(it) } }
+
+        Section(R.string.screen_time)
+        RowsPanel(listOf(categories.size), line = colors.border) { count ->
+            ListRow(
+                R.drawable.ic_apps, stringResource(R.string.apps), if (count == 0) stringResource(R.string.none_chosen) else stringResource(R.string.n_chosen, count),
+                Modifier.clickable(role = Role.Button, onClick = onApps),
+            ) { Chevron() }
+        }
 
         Section(R.string.calendar)
         RowsPanel(listOf(settings.calendarCheck), line = colors.border) { at ->
