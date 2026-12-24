@@ -308,7 +308,7 @@ class TogetherTest {
             assertEquals(200, browser.json("/api/activity", dev.clockit.app.data.Store.parse("""{"at":$now,"idle_s":5,"since":${now - 1_200_000}}"""), laptop).code)
             val expected = now - 5_000 + 600 * 60_000L
             eventually("moved") { row(sleep)!!.nextAt == expected }
-            assertTrue(alarms().any { it.triggerAtMs == expected })
+            eventually("the system alarm too") { alarms().any { it.triggerAtMs == expected } }
             eventually("the agent sees it") { agent.rule(sleep)!!.text("next") == local(expected) }
             eventually("the phone knows the laptop") { phone.connection.value.laptops.any { it.name == "Test laptop" && it.lastSeen != null } }
         }
