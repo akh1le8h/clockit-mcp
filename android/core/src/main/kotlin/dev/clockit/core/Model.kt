@@ -180,7 +180,8 @@ data class Split(val productive: Int = 0, val personal: Int = 0, val wasted: Int
 data class Routine(
     @SerialName("sorted_at") val sortedAt: Long,
     val blocks: List<Block>,
-    val totals: Split,
+    /** Worked out by the server. The app works out its own, see [Totals]. */
+    val totals: Split = Split(),
     val corrections: List<Correction> = emptyList(),
 ) {
     @Serializable

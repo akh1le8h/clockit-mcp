@@ -55,6 +55,24 @@ class VectorsTest {
         assertEquals(it.name(), it.string("start"), local(start, zone))
     }
 
+    @Test fun totals() = cases("totals.json").forEach { case ->
+        fun sum(json: JsonObject) = Sum(json.whole("productive")!!.toInt(), json.whole("personal")!!.toInt(), json.whole("wasted")!!.toInt(), json.whole("depends")!!.toInt())
+        val facts = case.getValue("facts").jsonObject.let { json ->
+            // The cases leave out names, which don't matter here
+            val apps = JsonArray(json.getValue("apps").jsonArray.map { JsonObject(it.jsonObject + ("name" to JsonPrimitive("App"))) })
+            Wire.json.decodeFromJsonElement(DayFacts.serializer(), JsonObject(json + ("apps" to apps)))
+        }
+        val blocks = case.getValue("blocks").jsonArray.mapIndexed { i, block ->
+            Wire.json.decodeFromJsonElement(Routine.Block.serializer(), JsonObject(block.jsonObject + mapOf("id" to JsonPrimitive("b$i"), "title" to JsonPrimitive("Block"))))
+        }
+        val apps = case.getValue("categories").jsonObject.mapValues { Wire.json.decodeFromJsonElement(Category.serializer(), it.value) }
+        assertEquals(case.name(), case.getValue("block_totals").jsonArray.map { sum(it.jsonObject) }, blocks.map { Totals.block(it, facts, apps) })
+        // What the server says is ignored
+        val routine = if (blocks.isEmpty()) null else Routine(0, blocks, Split(999, 999, 999))
+        assertEquals(case.name(), sum(case.getValue("totals").jsonObject), Totals.day(facts, routine, apps))
+        assertEquals(case.name(), Totals.day(facts, null, apps), Totals.day(facts, Routine(0, emptyList()), apps))
+    }
+
     @Test fun next() = cases("next.json").forEach {
         val zone = ZoneId.of(it.string("tz"))
         val rule = rule(it.getValue("rule").jsonObject)
