@@ -45,16 +45,17 @@ async function showSignIn(hub: Hub, request: Request, error?: Problem): Promise<
 }
 
 async function signIn(hub: Hub, request: Request, origin: string): Promise<Response> {
+  let browser: string;
   try {
     checkOrigin(request, origin);
     const form = await readForm(request);
     await checkForm(hub, cookie(request, FORM_COOKIE), "sign-in", form.get("form"));
-    await checkPassword(hub, request, form.get("password") ?? "");
+    browser = await checkPassword(hub, request, form.get("password") ?? "");
   } catch (error) {
     if (error instanceof Problem) return showSignIn(hub, request, error);
     throw error;
   }
-  return redirect("/setup", [await startSession(hub)]);
+  return redirect("/setup", [await startSession(hub), browser]);
 }
 
 async function show(hub: Hub, owner: string, origin: string, extra: Partial<SetupView>): Promise<Response> {

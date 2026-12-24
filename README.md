@@ -207,7 +207,7 @@ Open the app. It connects at once if it can. Until it does, it follows the rules
 
 - The address must start with `https://` and end with `/mcp`.
 - Open `/setup`. If sign-in is off, set a better password.
-- After 5 wrong passwords, your address is locked out for 15 minutes, and longer each time after that. Devices and agents that are already connected keep working.
+- After 5 wrong passwords, your address is locked out for 15 minutes, and longer each time after that. A browser you have signed in with before has 5 tries of its own. Devices and agents that are already connected keep working.
 - The agent has to support remote MCP servers with OAuth sign-in.
 
 **The laptop isn't noticed**

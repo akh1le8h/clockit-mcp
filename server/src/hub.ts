@@ -334,6 +334,7 @@ export class Hub extends DurableObject<Env> {
   removeAll(): void {
     this.db.run("DELETE FROM tokens");
     this.db.run("DELETE FROM clients");
+    this.db.run("DELETE FROM browsers");
     this.db.run("DELETE FROM laptop_use");
     this.db.delete("pairing", "armed", "calendar", "permissions");
     const devices = this.db.rows<Device>("SELECT * FROM devices");

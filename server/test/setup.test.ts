@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 import { addressOf } from "../src/auth/lockout.ts";
 import {
-  addLaptop, agent, connect, cookieOf, DAY, freshServer, get, hello, hidden, HOUR, inHub, mcp, MINUTE, NOW, ORIGIN, pairingOf, pairPhone, PASSWORD, post, postForm, press, session, signIn, slowPost, sync, travel, until,
+  addLaptop, agent, approve, ask, connect, cookieOf, DAY, freshServer, get, hello, hidden, HOUR, inHub, mcp, MINUTE, newClient, NOW, ORIGIN, pairingOf, pairPhone, PASSWORD, post, postForm, press, session, signIn, slowPost, sync, travel, until,
 } from "./helpers.ts";
 
 freshServer();
@@ -15,7 +15,7 @@ describe("sign-in", () => {
   it("starts a session in a safe cookie", async () => {
     const response = await signIn();
     expect(response.status).toBe(303);
-    expect(response.headers.getSetCookie()).toEqual([expect.stringMatching(/^__Host-clockit=[\w-]{43}; Path=\/; Max-Age=3600; Secure; HttpOnly; SameSite=Strict$/)]);
+    expect(response.headers.getSetCookie()).toEqual([expect.stringMatching(/^__Host-clockit=[\w-]{43}; Path=\/; Max-Age=3600; Secure; HttpOnly; SameSite=Strict$/), expect.stringMatching(/^__Host-clockit-browser=/)]);
     const cookie = cookieOf(response);
     expect(await (await get("/setup", { cookie })).text()).toContain("Your agent");
     travel(HOUR);
@@ -135,6 +135,92 @@ describe("sign-in", () => {
     });
     luck.mockRestore();
     expect(read / 20).toBeLessThan(250);
+  });
+});
+
+describe("a browser the owner has signed in with", () => {
+  const signInWith = async (browser: string, password = PASSWORD, ip = "192.0.2.1") => {
+    const page = await get("/setup");
+    return postForm("/setup/sign-in", { ...hidden(await page.text()), password }, { cookie: `${cookieOf(page)}; ${browser}`, origin: ORIGIN, "cf-connecting-ip": ip });
+  };
+  const browserOf = (response: Response) => cookieOf(response).split("; ").find((part) => part.startsWith("__Host-clockit-browser="))!;
+  const lockAll = async () => {
+    for (let turn = 0; turn < 30; turn++) await signIn("wrong", `198.51.100.${turn}`);
+    expect((await signIn(PASSWORD, "192.0.2.77")).status).toBe(429);
+  };
+
+  it("is known by a safe cookie, of which only a hash is kept, from both pages", async () => {
+    const response = await signIn();
+    const line = response.headers.getSetCookie()[1]!;
+    expect(line).toMatch(/^__Host-clockit-browser=[\w-]{43}; Path=\/; Max-Age=15552000; Secure; HttpOnly; SameSite=Lax$/);
+    await inHub((hub) => expect(JSON.stringify(hub.db.rows("SELECT * FROM browsers"))).not.toContain(browserOf(response).split("=")[1]));
+    const allowed = await approve(await ask(await newClient()));
+    expect(allowed.status).toBe(303);
+    expect(browserOf(allowed)).toMatch(/^__Host-clockit-browser=[\w-]{43}$/);
+  });
+
+  it("gets in while strangers keep sign-in locked, and from a locked address", async () => {
+    const browser = browserOf(await signIn());
+    await lockAll();
+    expect((await signInWith(browser, PASSWORD, "198.51.100.1")).status).toBe(303);
+    for (let turn = 0; turn < 5; turn++) await signIn("wrong", "192.0.2.1");
+    expect((await signInWith(browser)).status).toBe(303);
+    expect((await signInWith(`__Host-clockit-browser=${"a".repeat(43)}`)).status).toBe(429);
+    expect(await (await signIn()).text()).toContain("A browser you have signed in with before can still sign in.");
+  });
+
+  it("never does without the password", async () => {
+    const browser = browserOf(await signIn());
+    expect((await signInWith(browser, "")).status).toBe(403);
+    expect((await get("/setup/state", { cookie: browser })).status).toBe(401);
+  });
+
+  it("has 5 wrong tries, also all at once, and then the usual limits apply", async () => {
+    const browser = browserOf(await signIn());
+    await lockAll();
+    const answers = await Promise.all(Array.from({ length: 12 }, () => signInWith(browser, "wrong")));
+    expect(answers.filter((answer) => answer.status === 403)).toHaveLength(5);
+    expect(answers.filter((answer) => answer.status === 429)).toHaveLength(7);
+    expect((await signInWith(browser)).status).toBe(429);
+    travel(15 * MINUTE);
+    const again = browserOf(await signInWith(browser));
+    expect(again).not.toBe(browser);
+    expect((await signInWith(again)).status).toBe(303);
+  });
+
+  it("starts over with every sign-in, for 180 days", async () => {
+    const browser = browserOf(await signIn());
+    for (let round = 0; round < 3; round++) {
+      travel(100 * DAY);
+      for (let turn = 0; turn < 4; turn++) await signInWith(browser, "wrong");
+      expect(browserOf(await signInWith(browser))).toBe(browser);
+    }
+    travel(180 * DAY);
+    await lockAll();
+    expect((await signInWith(browser)).status).toBe(429);
+  });
+
+  it("is one of ten at most", async () => {
+    const first = browserOf(await signIn());
+    for (let turn = 0; turn < 10; turn++) {
+      travel(1000);
+      await signIn();
+    }
+    await inHub((hub) => expect(hub.db.rows("SELECT * FROM browsers")).toHaveLength(10));
+    await lockAll();
+    expect((await signInWith(first)).status).toBe(429);
+  });
+
+  it("is forgotten when the password changes and with everything else", async () => {
+    let browser = browserOf(await signIn());
+    await press(await session(), "remove-everything");
+    await lockAll();
+    expect((await signInWith(browser)).status).toBe(429);
+    travel(HOUR);
+    browser = browserOf(await signIn());
+    await setPassword("something else entirely 42");
+    await lockAll();
+    expect((await signInWith(browser, "something else entirely 42")).status).toBe(429);
   });
 });
 

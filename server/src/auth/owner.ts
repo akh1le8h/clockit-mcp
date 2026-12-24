@@ -1,5 +1,5 @@
 import type { Hub } from "../hub.ts";
-import { clock, hmac, HOUR, MINUTE, newSecret, Problem, same, sha256 } from "../util.ts";
+import { clock, DAY, hmac, HOUR, MINUTE, newSecret, Problem, same, sha256 } from "../util.ts";
 import { addressOf, noteTry } from "./lockout.ts";
 import { fingerprint, isStrong, matches } from "./password.ts";
 import { signOutAgents } from "./tokens.ts";
@@ -8,9 +8,14 @@ import { signOutAgents } from "./tokens.ts";
 
 export const SESSION_COOKIE = "__Host-clockit";
 export const FORM_COOKIE = "__Host-clockit-form";
+export const BROWSER_COOKIE = "__Host-clockit-browser";
 const SESSION_TIME = HOUR;
 const FORM_TIME = 30 * MINUTE;
 const MAX_SESSIONS = 20;
+const BROWSER_TIME = 180 * DAY;
+const MAX_BROWSERS = 10;
+/** Wrong tries, at /setup and the approval page together, before the usual limits apply. */
+const MAX_TRIES = 5;
 
 /** `wrangler secret put` fed from a file often leaves a line break at the end. */
 const passwordOf = (hub: Hub) => (typeof hub.env.OWNER_PASSWORD === "string" ? hub.env.OWNER_PASSWORD.replace(/\r?\n$/, "") : "");
@@ -51,17 +56,42 @@ export class PasswordWatch {
       db.delete("pairing");
     }
     db.run("DELETE FROM sessions");
+    db.run("DELETE FROM browsers");
   }
 }
 
-/** Checks the password, counting wrong tries. Throws a Problem when it is wrong, locked or sign-in is off. */
-export async function checkPassword(hub: Hub, request: Request, typed: string): Promise<void> {
+/**
+ * Checks the password, counting wrong tries. Throws a Problem when it is wrong, locked or sign-in is off. Returns the
+ * cookie by which this browser is known from now on.
+ */
+export async function checkPassword(hub: Hub, request: Request, typed: string): Promise<string> {
   if (!signInIsOn(hub)) throw new Problem("sign_in_off", "Sign-in is off until the owner password is set to a better one.", 403);
-  const right = noteTry(hub.db, clock.now(), "password", addressOf(request), 5, true);
+  const secret = cookie(request, BROWSER_COOKIE);
+  const hash = await sha256(secret);
+  // Strangers can lock sign-in for everyone. A browser the owner has signed in with counts its own tries instead.
+  const right = noteBrowserTry(hub, hash) ? null : noteTry(hub.db, clock.now(), "password", addressOf(request), MAX_TRIES, true);
   if (typed.length > 1000 || !(await matches(typed, passwordOf(hub)))) {
     throw new Problem("wrong_password", "That isn't the password.", 403);
   }
+  if (right === null) return knowBrowser(hub, secret, hash);
   right();
+  const fresh = newSecret();
+  return knowBrowser(hub, fresh, await sha256(fresh));
+}
+
+/** Whether a known browser may try. Written down before the password is checked, so that many tries at once are counted too. */
+function noteBrowserTry(hub: Hub, hash: string): boolean {
+  const known = hub.db.row("SELECT 1 FROM browsers WHERE hash = ? AND expires_at > ? AND tries < ?", hash, clock.now(), MAX_TRIES) !== undefined;
+  if (known) hub.db.run("UPDATE browsers SET tries = tries + 1 WHERE hash = ?", hash);
+  return known;
+}
+
+function knowBrowser(hub: Hub, secret: string, hash: string): string {
+  const now = clock.now();
+  hub.db.run("DELETE FROM browsers WHERE hash = ? OR expires_at <= ? OR tries >= ?", hash, now, MAX_TRIES);
+  hub.db.run("DELETE FROM browsers WHERE hash NOT IN (SELECT hash FROM browsers ORDER BY expires_at DESC LIMIT ?)", MAX_BROWSERS - 1);
+  hub.db.run("INSERT INTO browsers (hash, expires_at, tries) VALUES (?, ?, 0)", hash, now + BROWSER_TIME);
+  return setCookie(BROWSER_COOKIE, secret, BROWSER_TIME / 1000, "Lax");
 }
 
 export function cookie(request: Request, name: string): string {

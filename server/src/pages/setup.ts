@@ -49,7 +49,7 @@ export function signInPage(form: string, cookies: string[], error?: Problem): Re
   <form method="post" action="/setup/sign-in">
     <input type="hidden" name="form" value="${form}">
     <label for="password">Owner password</label>
-    ${error && html`<p class="error" id="problem" role="alert">${error.message}</p>`}
+    ${error && html`<p class="error" id="problem" role="alert">${error.message}${error.code === "locked" && " A browser you have signed in with before can still sign in."}</p>`}
     <input type="password" id="password" name="password" autocomplete="current-password" autofocus${error && html` aria-invalid="true" aria-describedby="problem"`}>
     <button>Sign in</button>
   </form>

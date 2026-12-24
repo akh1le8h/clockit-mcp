@@ -12,7 +12,7 @@ Fixes are made on `main`. There are no older versions that get them separately.
 
 A ClockIt server belongs to one person. It holds their rules, screen time, calendar events and daily routine, and it can make their phone ring. Its address isn't a secret. [docs/PROTOCOL.md](docs/PROTOCOL.md) has the details of everything below.
 
-**Someone who knows the address.** Public pages show no data. The setup page and every approval of an agent need the owner password. Weak passwords are refused, and wrong tries lead to a lockout, for one address and overall. Paired devices and connected agents keep working during a lockout.
+**Someone who knows the address.** Public pages show no data. The setup page and every approval of an agent need the owner password. Weak passwords are refused, and wrong tries lead to a lockout, for one address and overall. Paired devices and connected agents keep working during a lockout, and browsers you have signed in with before can still sign in.
 
 **A page or app that tricks the owner.** Agents sign in with OAuth 2.1 and PKCE. The approval page names the app and where it returns to, and asks for the password each time. Forms are tied to the session and the site, and pages can't be framed.
 

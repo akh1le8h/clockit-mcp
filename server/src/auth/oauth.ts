@@ -158,11 +158,11 @@ const ASK_FIELDS = ["response_type", "client_id", "redirect_uri", "code_challeng
 /** Ties the form to exactly what the page showed. */
 const purposeOf = (ask: Ask) => JSON.stringify(["authorize", ask.client.id, ask.redirect, ask.state, ask.challenge]);
 
-function backTo(ask: Ask, origin: string, answer: Record<string, string>): Response {
+function backTo(ask: Ask, origin: string, answer: Record<string, string>, cookies: string[] = []): Response {
   const query = new URLSearchParams(answer);
   if (ask.state !== null) query.set("state", ask.state);
   query.set("iss", origin);
-  return redirect(`${ask.redirect}${ask.redirect.includes("?") ? "&" : "?"}${query}`);
+  return redirect(`${ask.redirect}${ask.redirect.includes("?") ? "&" : "?"}${query}`, cookies);
 }
 
 export async function authorize(hub: Hub, request: Request, origin: string): Promise<Response> {
@@ -196,18 +196,19 @@ export async function authorize(hub: Hub, request: Request, origin: string): Pro
     });
   };
   if (request.method !== "POST") return show();
+  let browser: string;
 
   try {
     checkOrigin(request, origin);
     await checkForm(hub, cookie(request, FORM_COOKIE), purpose, params.get("form"));
     if (params.get("answer") === "cancel") return backTo(ask, origin, { error: "access_denied", error_description: "The owner said no." });
-    await checkPassword(hub, request, params.get("password") ?? "");
+    browser = await checkPassword(hub, request, params.get("password") ?? "");
   } catch (error) {
     if (error instanceof Problem) return show(error);
     throw error;
   }
   const code = await newCode(hub, ask.client.id, resourceOf(origin), ask.redirect, ask.challenge);
-  return backTo(ask, origin, { code });
+  return backTo(ask, origin, { code }, [browser]);
 }
 
 // Tokens

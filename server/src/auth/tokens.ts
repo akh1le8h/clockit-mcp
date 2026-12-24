@@ -112,5 +112,6 @@ export function makeRoomForClient(hub: Hub, max: number): boolean {
 export function forgetOldTokens(hub: Hub, now: number): void {
   hub.db.run("DELETE FROM tokens WHERE expires_at <= ?", now);
   hub.db.run("DELETE FROM sessions WHERE expires_at <= ?", now);
+  hub.db.run("DELETE FROM browsers WHERE expires_at <= ?", now);
   hub.db.run("DELETE FROM clients WHERE finished_at IS NULL AND created_at <= ?", now - UNFINISHED_TIME);
 }

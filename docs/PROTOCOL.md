@@ -42,6 +42,7 @@ Every secret is made by the server from 32 random bytes (base64url), shown once,
 | Refresh token | `ckr_…` | 60 days, replaced on every use |
 | Authorization code | `ckc_…` | 2 minutes, one use |
 | Setup session | cookie `__Host-clockit` | 1 hour |
+| Known browser | cookie `__Host-clockit-browser` | 180 days after the last sign-in |
 | QR pairing secret | in the QR code | 10 minutes, one use |
 | Pairing code | 6 digits | 10 minutes, one use, dead after 5 wrong tries |
 
@@ -241,8 +242,9 @@ Calendar titles, app names and the like come from other people. Tool description
 
 - The owner password is the Worker secret `OWNER_PASSWORD`. It must be at least 12 characters, have at least 6 different ones, and not be made only of common password words ("mysecretpassword", also with digits, symbols or letters swapped for them), a short name with a date or simple numbers, or a simple sequence or repetition, or contain "clockit". If it is missing or weak, **sign-in is off** and `/setup` explains how to set a better one, without saying what's wrong with this one beyond the rules.
 - Compared in constant time. Wrong tries: 5 from one address (IPv6: one /64) lock that address for 15 minutes, doubling up to 24 hours. 30 in an hour from everywhere lock sign-in for 15 minutes. Tokens and paired devices keep working during a lock.
-- Changing the password signs everything out: tokens, codes and setup sessions. Paired devices stay.
-- "Sign out all agents" and "Remove everything" (agents, phone and laptops) are on `/setup` and take effect at once, sockets included.
+- A browser in which the owner signed in, at `/setup` or on the approval page, gets a cookie by which it is known, renewed with every sign-in. Neither lock applies to it, so strangers can't lock the owner out. It has 5 wrong tries of its own since its last sign-in. After that the cookie is worth nothing and the usual limits apply. It never replaces the password. The last 10 browsers are known.
+- Changing the password signs everything out: tokens, codes and setup sessions. It also ends an open pairing and forgets the known browsers. Paired devices stay.
+- "Sign out all agents" and "Remove everything" (agents, phone, laptops and known browsers) are on `/setup` and take effect at once, sockets included.
 - OAuth 2.1: authorization code with PKCE S256 only, exact match of redirect addresses, `resource` checked, `iss` in the answer, refresh tokens replaced on each use. Reuse of an old refresh token or a code revokes everything that came from it, except that the token just replaced is honoured for 30 seconds in case the answer got lost.
 - Redirect addresses must be `https://`, or `http://` on a loopback address. The approval page names the app and the host it returns to, and always asks for the password.
 - Clients that never finish signing in are deleted after 24 hours. At most 50 clients, 10 registrations an hour from one address.

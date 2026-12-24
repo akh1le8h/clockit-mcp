@@ -19,6 +19,8 @@ Choices made while building, so nobody has to guess why. Newest at the bottom of
 - **A code is spent by the first try**, also when the PKCE proof is wrong. Two refresh tokens that came from the same one within the 30 seconds may not both be used later: that revokes the sign-in.
 - **Signing out agents keeps their registration**, so an agent can sign in again without being added from scratch. When 50 are registered, a new one takes the place of the oldest that isn't signed in.
 - **Pairing also locks an address** after 10 wrong tries, whatever happened to the code. That is the `429 locked` in the protocol.
+- **A browser the owner has signed in with isn't held up by the locks.** Otherwise a stranger with many addresses could keep the owner out with about 30 wrong tries an hour. Only someone who knew the password can have its cookie, and 5 wrong tries end it, so it helps nobody guess.
+- **App names and event titles stand in quotes in tool texts**, with their own double quotes turned into single ones, so that they can't go on as if ClockIt were speaking. The structured data has them unchanged.
 - **Five wrong codes end the six digits, not the QR code** they belong to. Its secret can't be guessed, and otherwise any stranger could stop every pairing.
 - **`/api/pair` refuses requests that another website sent.** They carry an `Origin`, which the app doesn't send.
 - **A key that isn't valid gets HTTP 401 at `/api/ws`**, before there is a socket that could close with 4401. An app that is too old gets 426 at `/api/sync`.
