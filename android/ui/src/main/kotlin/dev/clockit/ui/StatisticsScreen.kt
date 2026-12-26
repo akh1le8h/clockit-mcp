@@ -207,7 +207,8 @@ private fun Averages(stats: RoutineStats, range: Range) {
     val cards = listOf<@Composable (Modifier) -> Unit>(
         { Number(stringResource(R.string.focus_a_day), short(stats.focus), percentText(stats.focusChangePercent, range), it) },
         { Number(stringResource(R.string.phone_a_day), short(stats.phone), percentText(stats.phoneChangePercent, range), it) },
-        { Number(stringResource(R.string.active_a_day), short(stats.active), percentText(stats.activeChangePercent, range), it) },
+        // Only a sorted day says what was exercise. Without one, "0m" would claim there was none.
+        { Number(stringResource(R.string.active_a_day), if (stats.sortedDays == 0) "–" else short(stats.active), percentText(stats.activeChangePercent, range), it) },
         {
             val change = stats.unlocksChange
             val text = when {

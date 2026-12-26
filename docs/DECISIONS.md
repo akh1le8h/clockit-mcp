@@ -133,4 +133,5 @@ How `android/core` reads the places the contract leaves open.
 - **Text on a fixed shape** (days in a calendar, tab names, chart labels) grows less than the rest when the phone's text is large. Things side by side move below each other from 130%.
 - **The camera needs a tap first**, since the code can also be typed.
 - **Nobody has to connect to look around.** The welcome page has "Look around first", the agent step has "Do this later", and Home has a card to connect. The design has none of these. The app opens on the welcome page only until the owner has been on Home once. Prompts written before pairing are kept and sent afterwards.
+- **"Active a day" is a dash while no day of the period is sorted.** Only the agent knows what was exercise, and "0m" would claim there was none. The other numbers on Statistics come from the phone and the owner's app choices.
 - **Screens are drawn in tests** (`ScreenshotTest`), and the Screens workflow puts the pictures into an artifact and small copies into its log.

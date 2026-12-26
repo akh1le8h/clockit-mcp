@@ -331,6 +331,8 @@ class BehaviourTest {
         fake.appCategories.value = Design.statisticsChoices
         fake.open(Start.Routine)
         harness.tapLabel("Statistics")
+        val noActiveTime = hasText("Active a day") and hasText("–")
+        compose.onNode(noActiveTime).assertDoesNotExist()
         assertShown("4h 10m")
         assertShown("14 of 17")
         assertGone("Depends")
@@ -343,6 +345,7 @@ class BehaviourTest {
         assertShown("Time split")
         // YouTube and Instagram
         assertShown("Depends 2h 11m")
+        compose.onNode(noActiveTime).assertExists()
         harness.compose.runOnIdle { fake.stored.value = emptyMap() }
         compose.waitForIdle()
         assertGone("Time split")
