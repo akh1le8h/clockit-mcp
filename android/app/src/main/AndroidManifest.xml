@@ -23,6 +23,8 @@
 
     <!-- Optional: sleep alarms and screen time, event rules, the QR code -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <!-- Optional: screen time limits, which cover an app whose time is up -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -32,6 +34,13 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- A day's limit leaves the phone and the clock free -->
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
         </intent>
         <!-- Launchers don't count as apps -->
         <intent>
@@ -84,6 +93,23 @@
             android:directBootAware="true"
             android:exported="false"
             android:foregroundServiceType="systemExempted|mediaPlayback" />
+
+        <activity
+            android:name=".limit.BackInActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".limit.LimitService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Covers an app once it has been used for as long as its owner allowed, by seeing which app is in front." />
+        </service>
 
         <service
             android:name=".net.ConnectionService"

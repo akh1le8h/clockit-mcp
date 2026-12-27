@@ -76,19 +76,27 @@ private fun measured(clockIt: ClockIt, today: LocalDate): Map<LocalDate, DayFact
 }
 
 @Composable
-internal fun ScreenTimeScreen(clockIt: ClockIt, onApp: (String) -> Unit) {
+internal fun ScreenTimeScreen(clockIt: ClockIt, act: (suspend ClockIt.() -> Unit) -> Unit, onApp: (String) -> Unit) {
     val now by clockIt.now.collectAsStateWithLifecycle()
     val permissions by clockIt.permissions.collectAsStateWithLifecycle()
     var period by rememberSaveable { mutableStateOf(Period.TODAY) }
     var menu by rememberSaveable { mutableStateOf(false) }
+    val limits by clockIt.limits.collectAsStateWithLifecycle()
+    var limiting by rememberSaveable { mutableStateOf(false) }
     var anchor by remember { mutableStateOf(Offset.Zero) }
     val today = now.date()
     val days = measured(clockIt, today)
 
     Screen(
         Tab.SCREEN_TIME,
-        covered = menu,
-        over = { if (menu) PeriodMenu(period, anchor, { menu = false }) { period = it; menu = false } },
+        covered = menu || limiting,
+        over = {
+            if (menu) PeriodMenu(period, anchor, { menu = false }) { period = it; menu = false }
+            LimitSheet(limiting, stringResource(R.string.daily_limit), DAY_LIMITS, limits.day, { limiting = false }) {
+                act { setDayLimit(it) }
+                limiting = false
+            }
+        },
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Title(stringResource(R.string.screen_time), 26, Modifier.weight(1f))
@@ -110,25 +118,29 @@ internal fun ScreenTimeScreen(clockIt: ClockIt, onApp: (String) -> Unit) {
         if (permissions[Permission.USAGE] == false) {
             UsageRow(clockIt)
         }
+        if (!limits.none && permissions[Permission.OVERLAY] == false) OverlayRow(clockIt)
         if (days == null) return@Screen
         if (days.values.none { it.screenMs > 0 }) {
             Notice(R.drawable.ic_chart, stringResource(R.string.no_screen_time), stringResource(R.string.no_screen_time_text))
+            LimitRow(limits.day) { limiting = true }
             return@Screen
         }
         val usage = remember(period, today, days) { Stats.usage(period, today, days) }
         val facts = days[today]
+        val long = period != Period.TODAY
         Total(
-            if (period == Period.TODAY) stringResource(R.string.today) else stringResource(R.string.daily_average),
-            usage.headlineMs, usage.changePercent, period,
-            if (period == Period.TODAY) {
+            stringResource(if (long) R.string.total else R.string.today),
+            if (long) usage.totalMs else usage.headlineMs, usage.changePercent, period,
+            if (long) {
+                pluralStringResource(R.plurals.unlocks_a_day, usage.unlocksPerDay, usage.unlocksPerDay)
+            } else {
                 val unlocks = facts?.unlocks ?: 0
                 val first = facts?.firstUnlock?.let { stringResource(R.string.first_unlock_at, Words.time(it, zone())) }
                 listOfNotNull(pluralStringResource(R.plurals.unlocks, unlocks, unlocks), first).joinToString(" · ")
-            } else {
-                stringResource(R.string.in_total, Words.short(usage.totalMs)) + " · " +
-                    pluralStringResource(R.plurals.unlocks_a_day, usage.unlocksPerDay, usage.unlocksPerDay)
             },
+            average = if (long) stringResource(R.string.a_day, Words.short(usage.headlineMs)) else null,
         )
+        LimitRow(limits.day) { limiting = true }
         if (usage.apps.isNotEmpty()) AppsPanel(period, usage.apps, onApp)
         PeriodChart(period, usage)
         when (period) {
@@ -196,31 +208,40 @@ private fun BoxScope.PeriodMenu(selected: Period, anchor: Offset, onClose: () ->
     }
 }
 
-/** The big number with its comparison. */
+/** The big number with its comparison. Over a week or longer it is the total, and the comparison is in the [average]. */
 @Composable
-private fun Total(label: String, ms: Long, change: Int?, period: Period, text: String) = Panel(gap = 4.dp) {
+private fun Total(label: String, ms: Long, change: Int?, period: Period, text: String, average: String? = null) = Panel(gap = 4.dp) {
     Txt(label, 13, SemiBold, colors.text2)
     BaselineFlow(10) {
         Txt(Words.short(ms), 40, ExtraBold, tracking = (-1).sp)
-        if (change != null) {
-            val versus = stringResource(
-                when (period) {
-                    Period.TODAY -> R.string.average
-                    Period.WEEK -> R.string.last_week
-                    Period.MONTH -> R.string.last_month
-                    Period.M3 -> R.string.last_3m
-                    Period.M6 -> R.string.last_6m
-                    Period.Y1 -> R.string.last_1y
-                },
-            )
-            when {
-                change < 0 -> Badge(stringResource(R.string.under, abs(change), versus), colors.success)
-                change > 0 -> Badge(stringResource(R.string.over, change, versus), colors.warning)
-                else -> Badge(stringResource(R.string.same_as, versus), colors.text2)
-            }
+        if (average == null && change != null) Change(change, period)
+    }
+    if (average != null) {
+        BaselineFlow(8) {
+            Txt(average, 13, Medium, colors.text2)
+            if (change != null) Change(change, period)
         }
     }
     Txt(text, 13, Medium, colors.text2)
+}
+
+@Composable
+private fun Change(percent: Int, period: Period) {
+    val versus = stringResource(
+        when (period) {
+            Period.TODAY -> R.string.average
+            Period.WEEK -> R.string.last_week
+            Period.MONTH -> R.string.last_month
+            Period.M3 -> R.string.last_3m
+            Period.M6 -> R.string.last_6m
+            Period.Y1 -> R.string.last_1y
+        },
+    )
+    when {
+        percent < 0 -> Badge(stringResource(R.string.under, abs(percent), versus), colors.success)
+        percent > 0 -> Badge(stringResource(R.string.over, percent, versus), colors.warning)
+        else -> Badge(stringResource(R.string.same_as, versus), colors.text2)
+    }
 }
 
 /** Two things on one line of text, or below each other when they don't fit. */
@@ -231,10 +252,13 @@ internal fun BaselineFlow(gap: Int, content: @Composable () -> Unit) = Layout(co
     val second = placed.getOrNull(1)
     val space = gap.dp.roundToPx()
     val beside = second != null && first.width + space + second.width <= constraints.maxWidth
-    val drop = if (beside) (first[FirstBaseline] - second!![FirstBaseline]).coerceAtLeast(0) else first.height
-    val height = maxOf(first.height, if (second == null) 0 else drop + second.height)
+    // Whichever has its baseline higher moves down to the other
+    val apart = if (beside) first[FirstBaseline] - second!![FirstBaseline] else 0
+    val top = (-apart).coerceAtLeast(0)
+    val drop = if (beside) apart.coerceAtLeast(0) else first.height
+    val height = maxOf(top + first.height, if (second == null) 0 else drop + second.height)
     layout(constraints.maxWidth, height) {
-        first.place(0, 0)
+        first.place(0, top)
         second?.place(if (beside) first.width + space else 0, drop)
     }
 }
@@ -373,6 +397,9 @@ private fun UnlockAverages(usage: Usage) {
 internal fun AppScreen(clockIt: ClockIt, pkg: String, act: (suspend ClockIt.() -> Unit) -> Unit, onBack: () -> Unit) {
     val categories by clockIt.appCategories.collectAsStateWithLifecycle()
     var choosing by rememberSaveable { mutableStateOf(false) }
+    val limits by clockIt.limits.collectAsStateWithLifecycle()
+    val permissions by clockIt.permissions.collectAsStateWithLifecycle()
+    var limiting by rememberSaveable { mutableStateOf(false) }
     val now by clockIt.now.collectAsStateWithLifecycle()
     val today = now.date()
     val days = measured(clockIt, today)
@@ -380,14 +407,21 @@ internal fun AppScreen(clockIt: ClockIt, pkg: String, act: (suspend ClockIt.() -
     val name = app?.name ?: days?.entries?.sortedByDescending { it.key }?.firstNotNullOfOrNull { (_, day) -> day.apps.find { it.pkg == pkg }?.name } ?: ""
     Screen(
         Tab.SCREEN_TIME,
-        covered = choosing,
-        over = { ChoiceSheet(if (choosing) pkg else null, name, categories, act) { choosing = false } },
+        covered = choosing || limiting,
+        over = {
+            ChoiceSheet(if (choosing) pkg else null, name, categories, act) { choosing = false }
+            LimitSheet(limiting, name, APP_LIMITS, limits.apps[pkg], { limiting = false }) {
+                act { setAppLimit(pkg, it) }
+                limiting = false
+            }
+        },
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(R.drawable.ic_back, stringResource(R.string.back), onClick = onBack)
             AppTile(name)
             Title(name, 22, Modifier.weight(1f))
         }
+        if (!limits.none && permissions[Permission.OVERLAY] == false) OverlayRow(clockIt)
         if (days == null) return@Screen
         val usage = remember(today, days) { Stats.usage(Period.TODAY, today, days, pkg) }
         Total(
@@ -404,7 +438,8 @@ internal fun AppScreen(clockIt: ClockIt, pkg: String, act: (suspend ClockIt.() -
         val known = week.filter { it.second != null }
         Panel(gap = 12.dp) {
             val title = stringResource(R.string.last_7_days)
-            CardHead(title, if (known.isEmpty()) null else stringResource(R.string.avg, Words.short(known.sumOf { it.third } / known.size)))
+            val sum = known.sumOf { it.third }
+            CardHead(title, if (known.isEmpty()) null else stringResource(R.string.total_and_avg, Words.short(sum), Words.short(sum / known.size)))
             BarChart(
                 week.map { (date, _, ms) -> Bar(date.dayOfWeek.short(), ms, date == today) },
                 summary(title, week.map { (date, _, ms) -> date.dayOfWeek.short() to ms }),
@@ -423,5 +458,6 @@ internal fun AppScreen(clockIt: ClockIt, pkg: String, act: (suspend ClockIt.() -
                 Chevron(20.dp, colors.muted)
             }
         }
+        LimitRow(limits.apps[pkg]) { limiting = true }
     }
 }

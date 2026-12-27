@@ -67,6 +67,7 @@ internal fun SettingsScreen(
     val settings by clockIt.settings.collectAsStateWithLifecycle()
     val categories by clockIt.appCategories.collectAsStateWithLifecycle()
     val permissions by clockIt.permissions.collectAsStateWithLifecycle()
+    val limits by clockIt.limits.collectAsStateWithLifecycle()
     val connection by clockIt.connection.collectAsStateWithLifecycle()
     val now by clockIt.now.collectAsStateWithLifecycle()
     var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
@@ -142,8 +143,12 @@ internal fun SettingsScreen(
         }
 
         Section(R.string.phone_permissions)
-        // Full-screen alarms are allowed on most phones, so they only get a row when they aren't
-        RowsPanel(Need.entries.filter { it != Need.FULL_SCREEN || permissions[Permission.FULL_SCREEN] == false }, line = colors.border) { need ->
+        // Full-screen alarms are allowed on most phones, so they only get a row when they aren't. Drawing over other apps is
+        // only needed with a limit.
+        val needs = Need.entries.filter {
+            (it != Need.FULL_SCREEN || permissions[Permission.FULL_SCREEN] == false) && (it != Need.OVERLAY || !limits.none)
+        }
+        RowsPanel(needs, line = colors.border) { need ->
             val granted = permissions[need.permission] == true
             ListRow(
                 need.icon, stringResource(need.title), stringResource(need.text),
@@ -220,6 +225,7 @@ private enum class Need(val permission: Permission, @param:DrawableRes val icon:
     EXACT(Permission.EXACT_ALARMS, R.drawable.ic_alarm, R.string.need_alarms, R.string.need_alarms_text),
     FULL_SCREEN(Permission.FULL_SCREEN, R.drawable.ic_lock, R.string.need_full_screen, R.string.allow_full_screen_text),
     USAGE(Permission.USAGE, R.drawable.ic_chart, R.string.need_usage, R.string.need_usage_text),
+    OVERLAY(Permission.OVERLAY, R.drawable.ic_lock, R.string.need_overlay, R.string.need_overlay_text),
     CALENDAR(Permission.CALENDAR, R.drawable.ic_calendar, R.string.calendar, R.string.need_calendar_text),
     NOTIFICATIONS(Permission.NOTIFICATIONS, R.drawable.ic_bell, R.string.notifications, R.string.need_notifications_text),
     BATTERY(Permission.BATTERY, R.drawable.ic_warning, R.string.need_battery, R.string.need_battery_text),

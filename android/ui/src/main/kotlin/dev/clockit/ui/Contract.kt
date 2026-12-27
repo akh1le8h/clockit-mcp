@@ -4,6 +4,7 @@ import dev.clockit.core.CalendarEvent
 import dev.clockit.core.Category
 import dev.clockit.core.DayFacts
 import dev.clockit.core.Interval
+import dev.clockit.core.Limits
 import dev.clockit.core.Repeat
 import dev.clockit.core.Routine
 import dev.clockit.core.Rule
@@ -32,6 +33,8 @@ interface ClockIt {
     val permissions: StateFlow<Map<Permission, Boolean>>
     /** What the owner says apps count as, by package. An app that isn't in it depends. */
     val appCategories: StateFlow<Map<String, Category>>
+    /** How long the owner allows themself in a day. */
+    val limits: StateFlow<Limits>
 
     fun rule(id: String): Flow<RuleRow?>
     /** Stored days between the two dates, both included. Missing days are missing. */
@@ -51,6 +54,9 @@ interface ClockIt {
     suspend fun setWelcomed()
     /** Null means that it depends. */
     suspend fun setAppCategory(pkg: String, name: String, category: Category?)
+    /** Null takes the limit away. */
+    suspend fun setAppLimit(pkg: String, minutes: Int?)
+    suspend fun setDayLimit(minutes: Int?)
     suspend fun correctRoutine(date: LocalDate, from: Long, to: Long, title: String, category: Category)
     suspend fun refresh()
 
@@ -94,8 +100,11 @@ data class Connection(
     data class Laptop(val name: String, val lastSeen: Long?)
 }
 
-/** What the app needs from the phone. For the last two: the alarm volume isn't 0, and Do Not Disturb lets alarms through. */
-enum class Permission { NOTIFICATIONS, FULL_SCREEN, EXACT_ALARMS, USAGE, CALENDAR, BATTERY, CAMERA, ALARM_VOLUME, DO_NOT_DISTURB }
+/**
+ * What the app needs from the phone. OVERLAY is "Display over other apps". For the last two: the alarm volume isn't 0,
+ * and Do Not Disturb lets alarms through.
+ */
+enum class Permission { NOTIFICATIONS, FULL_SCREEN, EXACT_ALARMS, USAGE, OVERLAY, CALENDAR, BATTERY, CAMERA, ALARM_VOLUME, DO_NOT_DISTURB }
 
 /** [routine] is null until the agent has sorted the day. */
 data class RoutineDay(

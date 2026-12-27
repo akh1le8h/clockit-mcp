@@ -145,7 +145,8 @@ private fun TotalsPanel(totals: Sum, anyChosen: Boolean, onApps: () -> Unit) {
 
 /** "Depends 45m": time that nothing has decided yet. */
 @Composable
-internal fun OpenTime(minutes: Int) = Txt("${stringResource(R.string.depends)} ${brief(minutes)}", 12, Bold, colors.muted)
+internal fun OpenTime(minutes: Int, note: String? = null) =
+    Txt(listOfNotNull("${stringResource(R.string.depends)} ${brief(minutes)}", note).joinToString(" · "), 12, Bold, colors.muted)
 
 internal fun Sum.split() = Split(productive, personal, wasted)
 
@@ -305,7 +306,8 @@ private fun RawTimeline(day: RoutineDay, categories: Map<String, Category>) {
     val items = remember(day, phone, laptop) {
         val facts = day.facts
         val names = facts?.apps.orEmpty().associate { it.pkg to it.name }
-        facts?.sessions.orEmpty().map { Raw(it.from, it.to, BlockKind.PHONE, phone, it.apps(names), session = it) } +
+        // Under a minute of use there is nothing to tell
+        facts?.sessions.orEmpty().filter { it.used() >= 60_000 }.map { Raw(it.from, it.to, BlockKind.PHONE, phone, it.apps(names), session = it) } +
             day.laptop.map { Raw(it.from, it.to, BlockKind.WORK, laptop, null) } +
             day.events.filter { !it.declined }.map { Raw(it.start, it.end, BlockKind.OTHER, it.title.ifBlank { untitled }, it.calendar?.takeIf(String::isNotBlank)?.let { name -> inCalendar.format(name) }, it.allDay) }
     }.sortedWith(compareBy<Raw> { !it.allDay }.thenBy { it.from })
@@ -317,7 +319,9 @@ private fun RawTimeline(day: RoutineDay, categories: Map<String, Category>) {
     Column(Modifier.fillMaxWidth()) {
         items.forEachIndexed { i, item ->
             TimelineItem(if (item.allDay) "" else Words.time(item.from, zone()), item.kind.color(), hollow = false, last = i == items.lastIndex, onClick = null) {
-                ItemHead(item.title, if (item.allDay) allDay else brief(minutes(item.from, item.to).coerceAtLeast(1)))
+                // A phone session has breaks in it, so its length is the time in use, not from first to last
+                val length = item.session?.let { ((it.used() + 30_000) / 60_000).toInt() } ?: minutes(item.from, item.to).coerceAtLeast(1)
+                ItemHead(item.title, if (item.allDay) allDay else brief(length))
                 item.detail?.let { Txt(it, 12, Medium, colors.text2) }
                 // Before the first choice, everything depends
                 if (item.session != null && categories.isNotEmpty()) Parts(Totals.session(item.session, categories))
@@ -325,6 +329,8 @@ private fun RawTimeline(day: RoutineDay, categories: Map<String, Category>) {
         }
     }
 }
+
+private fun DayFacts.Session.used() = apps.sumOf { it.ms }
 
 /** "WhatsApp 11m · YouTube 9m · Chrome 4m" */
 private fun DayFacts.Session.apps(names: Map<String, String>): String? =

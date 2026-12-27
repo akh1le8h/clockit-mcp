@@ -4,7 +4,7 @@ ClockIt lets your AI agent set alarms and reminders on your Android phone. You t
 
 - **Alarms and reminders** at a time, some hours after you fell asleep, before the first event in your calendar, or after a stretch of phone or laptop use.
 - **Quiet times** for reminders. Alarms always ring.
-- **Screen time**, and a timeline of your day that the agent sorts for you.
+- **Screen time**, with daily limits of your own, and a timeline of your day that the agent sorts for you.
 
 It has two parts, and you run both yourself: a small server in your own Cloudflare account, and an Android app. Any agent that can connect to a remote MCP server works.
 
@@ -91,10 +91,11 @@ Without some of these, the rules that need them can't work. Your agent can tell 
 | Full-screen alarms | Showing the alarm over the lock screen |
 | Exact alarms | Ringing at the minute, not some time around it |
 | Usage access | Knowing when you last used the phone, for sleep alarms and breaks, and showing screen time |
+| Display over other apps | Covering an app, or the whole phone, once your screen time limit is used up. Only needed for limits |
 | Calendar | Alarms before your first event, and showing the agent your plans. ClockIt only reads it. Optional |
 | Ignore battery optimisation | Staying connected, so that changes arrive soon |
 
-**If usage access is greyed out**, Android is holding it back because the app didn't come from a store. Try to turn it on once, then open the phone's settings for ClockIt (**App info**), and choose **Allow restricted settings** from the menu at the top right.
+**If usage access or display over other apps is greyed out**, Android is holding it back because the app didn't come from a store. Try to turn it on once, then open the phone's settings for ClockIt (**App info**), and choose **Allow restricted settings** from the menu at the top right.
 
 **Some phones stop apps in the background** whatever Android's own settings say, mostly to save battery. Look for settings called autostart, background activity, app battery saver or sleeping apps, and make an exception for ClockIt. [dontkillmyapp.com](https://dontkillmyapp.com) has steps for each maker.
 

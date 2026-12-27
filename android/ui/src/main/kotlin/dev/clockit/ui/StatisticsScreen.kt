@@ -185,10 +185,12 @@ private fun Range.sameAsLast() = stringResource(
 @Composable
 private fun TimeSplit(stats: RoutineStats) = Panel(line = colors.border, gap = 12.dp) {
     val title = stringResource(R.string.time_split)
-    CardHead(title, stringResource(R.string.avg_a_day))
+    CardHead(title, stringResource(R.string.total))
     val change = stats.splitChange
-    SplitNumbers(stats.split, below = if (change == null) null else ({ changeText(change.of(it)) }))
-    if (stats.depends > 0) OpenTime(stats.depends)
+    SplitNumbers(stats.sums.split, below = {
+        listOfNotNull(stringResource(R.string.a_day, short(stats.split.of(it))), change?.let { by -> changeText(by.of(it)) }).joinToString("\n")
+    })
+    if (stats.sums.depends > 0) OpenTime(stats.sums.depends, stringResource(R.string.a_day, brief(stats.depends)))
     val names = Category.entries.associateWith { it.label() }
     val depends = stringResource(R.string.depends).lowercase()
     fun RoutineStats.Bar.words() = (
@@ -204,11 +206,15 @@ private fun TimeSplit(stats: RoutineStats) = Panel(line = colors.border, gap = 1
 
 @Composable
 private fun Averages(stats: RoutineStats, range: Range) {
+    val sums = stats.sums
     val cards = listOf<@Composable (Modifier) -> Unit>(
-        { Number(stringResource(R.string.focus_a_day), short(stats.focus), percentText(stats.focusChangePercent, range), it) },
-        { Number(stringResource(R.string.phone_a_day), short(stats.phone), percentText(stats.phoneChangePercent, range), it) },
+        { Number(stringResource(R.string.focus), short(sums.split.productive), aDay(short(stats.focus)), percentText(stats.focusChangePercent, range), it) },
+        { Number(stringResource(R.string.phone), short(sums.phone), aDay(short(stats.phone)), percentText(stats.phoneChangePercent, range), it) },
         // Only a sorted day says what was exercise. Without one, "0m" would claim there was none.
-        { Number(stringResource(R.string.active_a_day), if (stats.sortedDays == 0) "–" else short(stats.active), percentText(stats.activeChangePercent, range), it) },
+        {
+            val sorted = stats.sortedDays > 0
+            Number(stringResource(R.string.active), if (sorted) short(sums.active) else "–", if (sorted) aDay(short(stats.active)) else "", percentText(stats.activeChangePercent, range), it)
+        },
         {
             val change = stats.unlocksChange
             val text = when {
@@ -217,7 +223,7 @@ private fun Averages(stats: RoutineStats, range: Range) {
                 change < 0 -> stringResource(R.string.fewer_a_day, abs(change))
                 else -> range.sameAsLast()
             }
-            Number(stringResource(R.string.unlocks_a_day_title), "${stats.unlocks}", text, it)
+            Number(stringResource(R.string.unlocks_title), "${sums.unlocks}", aDay("${stats.unlocks}"), text, it)
         },
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -229,10 +235,14 @@ private fun Averages(stats: RoutineStats, range: Range) {
 }
 
 @Composable
-private fun Number(label: String, value: String, change: String?, modifier: Modifier) =
+private fun aDay(value: String) = stringResource(R.string.a_day, value)
+
+@Composable
+private fun Number(label: String, total: String, average: String, change: String?, modifier: Modifier) =
     Panel(modifier.semantics(mergeDescendants = true) { }, line = colors.border, padding = 14.dp, gap = 4.dp) {
         Txt(label, 12, SemiBold, colors.text2)
-        Txt(value, 22, ExtraBold)
+        Txt(total, 22, ExtraBold)
+        Txt(average, 12, Medium, colors.text2)
         Txt(change.orEmpty(), 12, Medium, colors.muted)
     }
 
@@ -250,7 +260,7 @@ private fun Planned(stats: RoutineStats) = Panel(line = colors.border, gap = 12.
 @Composable
 private fun PhoneTrend(stats: RoutineStats, range: Range, current: Boolean) {
     val shown = stats.phoneTrend.filterIndexed { i, it -> it.minutes > 0 || i == stats.phoneTrend.lastIndex }
-    val most = shown.maxOfOrNull { it.minutes } ?: 0
+    val most = shown.maxOfOrNull { it.total } ?: 0
     if (most == 0) return
     Panel(line = colors.border, gap = 12.dp) {
         CardHead(
@@ -280,9 +290,10 @@ private fun PhoneTrend(stats: RoutineStats, range: Range, current: Boolean) {
             Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row {
                     Txt(name, 13, if (last) Bold else Medium, if (last) colors.text else colors.text2, Modifier.weight(1f))
-                    Txt(short(item.minutes), 13, Bold, if (last) colors.text else colors.text2)
+                    Txt(short(item.total), 13, Bold, if (last) colors.text else colors.text2)
                 }
-                Meter(item.minutes.toFloat() / most, 8.dp, color = if (last) colors.accent else colors.accent.copy(alpha = 0.45f))
+                Meter(item.total.toFloat() / most, 8.dp, color = if (last) colors.accent else colors.accent.copy(alpha = 0.45f))
+                Txt(aDay(short(item.minutes)), 12, Medium, colors.muted)
             }
         }
     }
@@ -311,32 +322,45 @@ private fun Streaks(streaks: List<RoutineStats.Streak>) = Panel(line = colors.bo
 
 @Composable
 private fun TopApps(apps: List<RoutineStats.TopApp>) = Panel(line = colors.border, gap = 12.dp) {
-    CardHead(stringResource(R.string.top_apps), stringResource(R.string.avg_a_day))
-    val most = apps.maxOf { it.minutes }.coerceAtLeast(1)
+    CardHead(stringResource(R.string.top_apps), stringResource(R.string.total))
+    val most = apps.maxOf { it.total }.coerceAtLeast(1)
     val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     apps.forEach { app ->
         // The agent may have called part of an app that depends wasted
-        val wasted = if (app.category == null && app.wasted > 0) ", " + stringResource(R.string.of_which_wasted, brief(app.wasted)) else ""
+        val wasted = if (app.category == null && app.totalWasted > 0) ", " + stringResource(R.string.of_which_wasted, brief(app.totalWasted)) else ""
         val said = choiceLabel(app.category) + wasted
-        Row(
-            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { },
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Txt(app.name, 13, SemiBold, modifier = Modifier.width(78.dp * scale), maxLines = 1)
-            AppBar(app, most, Modifier.weight(1f).clearAndSetSemantics { contentDescription = said })
-            Txt(if (app.minutes < 60) brief(app.minutes) else short(app.minutes), 13, Bold, colors.text2, Modifier.width(44.dp * scale), align = TextAlign.End)
+        val total = if (app.total < 60) brief(app.total) else short(app.total)
+        val average = aDay(brief(app.minutes))
+        val merged = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }
+        if (largeText()) {
+            Column(merged, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Txt(app.name, 13, SemiBold, modifier = Modifier.weight(1f))
+                    Txt(total, 13, Bold, colors.text2)
+                }
+                AppBar(app, most, Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said })
+                Txt(average, 11, Medium, colors.muted)
+            }
+        } else {
+            Row(merged, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.width(84.dp * scale), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Txt(app.name, 13, SemiBold, maxLines = 1)
+                    Txt(average, 11, Medium, colors.muted, maxLines = 1)
+                }
+                AppBar(app, most, Modifier.weight(1f).clearAndSetSemantics { contentDescription = said })
+                Txt(total, 13, Bold, colors.text2, Modifier.width(56.dp * scale), align = TextAlign.End)
+            }
         }
     }
 }
 
 @Composable
 private fun AppBar(app: RoutineStats.TopApp, most: Int, modifier: Modifier) = Box(modifier.height(8.dp)) {
-    val part = app.minutes.toFloat() / most
+    val part = app.total.toFloat() / most
     Row(Modifier.fillMaxWidth(part.coerceIn(0.02f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp))) {
-        val judged = if (app.category == null) app.wasted.coerceAtMost(app.minutes) else 0
+        val judged = if (app.category == null) app.totalWasted.coerceAtMost(app.total) else 0
         Part(judged, colors.danger)
-        Part(app.minutes - judged, choiceColor(app.category))
+        Part(app.total - judged, choiceColor(app.category))
     }
 }
 

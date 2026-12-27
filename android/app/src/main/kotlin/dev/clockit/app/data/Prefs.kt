@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.clockit.app.Log
+import dev.clockit.core.Limits
 import dev.clockit.ui.Accent
 import dev.clockit.ui.Look
 import dev.clockit.ui.Theme
@@ -50,6 +51,21 @@ class Prefs(private val data: DataStore<Preferences>, private val seal: KeySeal)
 
     val welcomed: Flow<Boolean> = data.data.map { it[WELCOMED] ?: false }.distinctUntilChanged()
     suspend fun setWelcomed() { if (!welcomed.first()) put { it[WELCOMED] = true } }
+
+    /** The owner's daily limits. They stay on the phone. */
+    val limits: Flow<Limits> = data.data.map { limits(it[LIMITS]) }.distinctUntilChanged()
+    suspend fun setLimits(change: (Limits) -> Limits) = put { it[LIMITS] = Json.encodeToString(Limits.serializer(), change(limits(it[LIMITS]))) }
+
+    /** Getting back in: when the wait began, and until when the phone is free. */
+    data class BackIn(val asked: Long?, val freeUntil: Long)
+
+    val backIn: Flow<BackIn> = data.data.map { BackIn(it[ASKED], it[FREE_UNTIL] ?: 0) }.distinctUntilChanged()
+    suspend fun askBackIn(at: Long) = put { it[ASKED] = at }
+    suspend fun grantBackIn(until: Long) = put { it[FREE_UNTIL] = until; it.remove(ASKED) }
+
+    private fun limits(json: String?) = json?.let {
+        try { Json.decodeFromString(Limits.serializer(), it) } catch (_: Exception) { null }
+    } ?: Limits()
 
     val link: Flow<Link> = data.data.map { p ->
         Link(p[SERVER], p[REJECTED] ?: false, p[LAST_SYNC], status(p[STATUS]))
@@ -112,6 +128,9 @@ class Prefs(private val data: DataStore<Preferences>, private val seal: KeySeal)
         val THEME = stringPreferencesKey("theme")
         val ACCENT = stringPreferencesKey("accent")
         val WELCOMED = booleanPreferencesKey("welcomed")
+        val LIMITS = stringPreferencesKey("limits")
+        val ASKED = longPreferencesKey("back_in_asked")
+        val FREE_UNTIL = longPreferencesKey("free_until")
         val SERVER = stringPreferencesKey("server")
         val KEY = stringPreferencesKey("key")
         val REJECTED = booleanPreferencesKey("rejected")

@@ -170,7 +170,7 @@
     <string name="period_3m">3M</string>
     <string name="period_6m">6M</string>
     <string name="period_1y">1Y</string>
-    <string name="daily_average">Daily average</string>
+    <string name="total">Total</string>
     <string name="under">%1$d%% under %2$s</string>
     <string name="over">%1$d%% over %2$s</string>
     <string name="same_as">Same as %1$s</string>
@@ -181,7 +181,6 @@
     <string name="last_3m">last 3M</string>
     <string name="last_6m">last 6M</string>
     <string name="last_1y">last 1Y</string>
-    <string name="in_total">%1$s in total</string>
     <string name="first_unlock_at">first unlock %1$s</string>
     <string name="apps">Apps</string>
     <string name="apps_today">Apps today</string>
@@ -203,7 +202,7 @@
     <string name="last_used">last used %1$s</string>
     <string name="not_used_today">Not used today</string>
     <string name="last_7_days">Last 7 days</string>
-    <string name="avg">avg %1$s</string>
+    <string name="total_and_avg">%1$s total · avg %2$s</string>
     <string name="no_screen_time">Nothing measured yet</string>
     <string name="no_screen_time_text">Your screen time shows here after you\'ve used your phone for a while.</string>
 
@@ -231,6 +230,16 @@
     <string name="what_did_you_do">What did you do?</string>
     <string name="for_example_lunch">For example, lunch</string>
     <string name="counts_as">Counts as</string>
+    <string name="daily_limit">Daily limit</string>
+    <string name="need_overlay">Display over other apps</string>
+    <string name="need_overlay_text">For your screen time limits</string>
+    <string name="times_up">Time\'s up</string>
+    <string name="times_up_app">%1$s · %2$s a day</string>
+    <string name="times_up_day">%1$s of screen time today</string>
+    <string name="get_back_in">Get back in</string>
+    <string name="back_in_sentence">I set this limit for myself, and I am choosing to keep using my phone anyway.</string>
+    <string name="type_the_sentence">Type the sentence</string>
+    <string name="unlock">Unlock</string>
     <string name="nothing_measured">Nothing measured</string>
 
     <!-- Statistics -->
@@ -243,14 +252,12 @@
     <string name="compared_month">Compared with the month before</string>
     <string name="compared_year">Compared with the year before</string>
     <string name="time_split">Time split</string>
-    <string name="avg_a_day">Avg a day</string>
     <string name="more">%1$s more</string>
     <string name="less">%1$s less</string>
     <string name="same">Same</string>
-    <string name="focus_a_day">Focus a day</string>
-    <string name="phone_a_day">Phone a day</string>
-    <string name="active_a_day">Active a day</string>
-    <string name="unlocks_a_day_title">Unlocks a day</string>
+    <string name="focus">Focus</string>
+    <string name="active">Active</string>
+    <string name="unlocks_title">Unlocks</string>
     <string name="more_a_day">%1$d more a day</string>
     <string name="fewer_a_day">%1$d fewer a day</string>
     <string name="planned_vs_done">Planned vs done</string>

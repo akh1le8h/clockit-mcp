@@ -113,8 +113,10 @@ How `android/core` reads the places the contract leaves open.
 - **A `type` or value the phone can't make sense of** is kept as it came and never fires. A rule without an id is left out, and the others count.
 - **Activity ends when the screen goes off**, not when the phone locks, which may be half an hour later. Unlock counts, first unlock and last lock still go by the lock, and so does a reminder "until you lock your phone".
 - **A lost lock event**: the phone counts as locked from when the screen went off, if no app came to the front within 30 minutes, the longest a phone waits before it locks.
-- **Use in day facts** (sessions, the first 30 minutes) is time with a counted app in front, so an alarm dismissed on ClockIt's own screen isn't use. A day is final at 04:00.
+- **Use in day facts** (sessions, the first 30 minutes) is time with a counted app in front, so an alarm dismissed on ClockIt's own screen isn't use.
+- **"Up" and "down" go by the night, not by 04:00.** Somebody who is still up at 04:00 hasn't got up, and hasn't gone to bed either. So a day can stay open until noon the next day.
 - **Screen time periods end with the current day, week or month.** 3M is 13 whole weeks, 1Y the last 12 months. Bars for a week or a month show a daily average, so one that has just begun isn't small. A week takes its month label from its Wednesday, as in the design.
+- **A week or longer leads with the total**, on Screen time and Statistics, with the average of a day in small text. Changes still compare the average of a day, as a period that isn't over has a smaller total, so they stand by the average. Chart bars stay a daily average.
 - **Comparisons need days to compare with**: 3 for a day or a week, 7 for a month, 14 for 3M, 28 for 6M and 1Y.
 - **Statistics**: What time counts as is averaged over all days with data, phone time, unlocks and top apps over the days the phone measured, active time over sorted days. Focus is productive time, Active is blocks of kind `body` that weren't missed. A streak is the latest run that reaches into the last seven days shown, as in the design, so a free weekend doesn't hide it.
 
@@ -133,5 +135,9 @@ How `android/core` reads the places the contract leaves open.
 - **Text on a fixed shape** (days in a calendar, tab names, chart labels) grows less than the rest when the phone's text is large. Things side by side move below each other from 130%.
 - **The camera needs a tap first**, since the code can also be typed.
 - **Nobody has to connect to look around.** The welcome page has "Look around first", the agent step has "Do this later", and Home has a card to connect. The design has none of these. The app opens on the welcome page only until the owner has been on Home once. Prompts written before pairing are kept and sent afterwards.
+- **A phone entry on the timeline shows the time in use**, not from first to last use, which has breaks in it. Under a minute it is left out.
+- **The day's limit covers the phone with a window, not with Android's screen lock**, which the owner could open again at once. No device admin and no accessibility service: ClockIt learns which app is in front from usage events, once a second while the screen is on.
+- **Limits are for the owner alone.** They aren't synced, so the agent can't loosen them, and nothing about them leaves the phone.
+- **"Time's up" has no way round for one app.** The limit can be changed in ClockIt. The day's limit covers ClockIt too, so there the way is the wait and the sentence.
 - **"Active a day" is a dash while no day of the period is sorted.** Only the agent knows what was exercise, and "0m" would claim there was none. The other numbers on Statistics come from the phone and the owner's app choices.
 - **Screens are drawn in tests** (`ScreenshotTest`), and the Screens workflow puts the pictures into an artifact and small copies into its log.

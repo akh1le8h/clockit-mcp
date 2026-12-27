@@ -1,5 +1,8 @@
 package dev.clockit.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,6 +20,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import dev.clockit.core.DayFacts
 import dev.clockit.core.Category
 import dev.clockit.core.How
 import dev.clockit.core.Repeat
@@ -206,11 +210,12 @@ class BehaviourTest {
         assertShown("1Y")
         harness.tap("This week")
         assertGone("1Y")
-        assertShown("Daily average")
-        assertShown("34h 00m in total")
+        assertShown("Total")
+        assertShown("34h 00m")
+        assertShown("a day")
         assertShown("6% under last week")
         harness.recreate()
-        assertShown("34h 00m in total")
+        assertShown("34h 00m")
     }
 
     @Test fun `correcting a sorted block`() {
@@ -331,7 +336,7 @@ class BehaviourTest {
         fake.appCategories.value = Design.statisticsChoices
         fake.open(Start.Routine)
         harness.tapLabel("Statistics")
-        val noActiveTime = hasText("Active a day") and hasText("–")
+        val noActiveTime = hasText("Active") and hasText("–")
         compose.onNode(noActiveTime).assertDoesNotExist()
         assertShown("4h 10m")
         assertShown("14 of 17")
@@ -344,7 +349,7 @@ class BehaviourTest {
         compose.waitForIdle()
         assertShown("Time split")
         // YouTube and Instagram
-        assertShown("Depends 2h 11m")
+        assertShown("· 2h 11m a day")
         compose.onNode(noActiveTime).assertExists()
         harness.compose.runOnIdle { fake.stored.value = emptyMap() }
         compose.waitForIdle()
@@ -532,5 +537,69 @@ class BehaviourTest {
         assertEquals("snooze", pressed)
         harness.tap("Dismiss")
         assertEquals("dismiss", pressed)
+    }
+
+    @Test fun `a limit for the day is chosen on Screen time and asks for what it needs`() {
+        val fake = FakeClockIt("2026-12-13T23:20").apply { stored.value = Design.daysForToday() }
+        fake.permissions.value += Permission.OVERLAY to false
+        fake.open(Start.ScreenTime)
+        assertGone("Display over other apps")
+        with(harness) {
+            tap("Daily limit")
+            tap("3h")
+            tapLast("Done")
+            assertEquals("limit day 180", fake.calls.last())
+            tap("Display over other apps")
+        }
+        assertEquals("ask OVERLAY", fake.calls.last())
+    }
+
+    @Test fun `an app's limit is chosen and taken away on its page`() {
+        val fake = FakeClockIt("2026-12-13T23:20").apply { stored.value = Design.daysForToday() }.open(Start.ScreenTime)
+        with(harness) {
+            tap("YouTube")
+            tap("Daily limit")
+            tap("30m")
+            tapLast("Done")
+            tap("Daily limit")
+            tapLast("Off")
+            tapLast("Done")
+        }
+        assertEquals(listOf("limit com.example.youtube 30", "limit com.example.youtube null"), fake.calls.takeLast(2))
+    }
+
+    @Test fun `the phone unlocks only after the wait and the whole sentence`() {
+        var unlocked = 0
+        var now by mutableLongStateOf(0L)
+        harness.show { BackInScreen(now, 300_000, onBack = {}, onUnlock = { unlocked++ }) }
+        assertShown("5:00")
+        assertGone("Unlock")
+        now = 300_000
+        compose.waitForIdle()
+        with(harness) {
+            text("Unlock").assertIsNotEnabled()
+            label("Type the sentence").performTextInput("I set this limit for myself")
+            text("Unlock").assertIsNotEnabled()
+            label("Type the sentence").performTextReplacement("i set this limit for myself and i am choosing to keep using my phone anyway")
+            tap("Unlock")
+        }
+        assertEquals(1, unlocked)
+    }
+
+    @Test fun `a phone entry shows the time in use, and one under a minute is left out`() {
+        val fake = FakeClockIt("2026-12-13T22:07")
+        fake.raw = { day ->
+            fun session(from: String, to: String, vararg apps: Pair<String, Int>) = DayFacts.Session(
+                Design.at("${day}T$from"), Design.at("${day}T$to"), apps.map { DayFacts.SessionApp("com.example.${it.first}", it.second * MIN) },
+            )
+            val raw = Design.rawDay(day)
+            val sessions = listOf(session("03:38", "03:39"), session("13:30", "13:43", "whatsapp" to 2, "chrome" to 4))
+            raw.copy(facts = raw.facts!!.copy(sessions = sessions), laptop = emptyList(), events = emptyList())
+        }
+        fake.open(Start.Routine)
+        assertShown("13:30")
+        assertShown("6m")
+        assertGone("13m")
+        assertGone("03:38")
     }
 }

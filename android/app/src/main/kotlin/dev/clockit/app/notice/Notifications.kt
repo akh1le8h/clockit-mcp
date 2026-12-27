@@ -53,6 +53,7 @@ class Notifications(private val context: Context) : Notices {
                     channel(CH_SNOOZED, NotificationManagerCompat.IMPORTANCE_LOW, R.string.channel_snoozed),
                     channel(CH_SUMMARIES, NotificationManagerCompat.IMPORTANCE_DEFAULT, R.string.channel_summaries),
                     channel(CH_PROBLEMS, NotificationManagerCompat.IMPORTANCE_DEFAULT, R.string.channel_problems),
+                    channel(CH_LIMITS, NotificationManagerCompat.IMPORTANCE_MIN, R.string.channel_limits) { setShowBadge(false) },
                     channel(CH_CONNECTION, NotificationManagerCompat.IMPORTANCE_MIN, R.string.channel_connection) {
                         setDescription(context.getString(R.string.channel_connection_text))
                         setShowBadge(false)
@@ -183,6 +184,16 @@ class Notifications(private val context: Context) : Notices {
             .setAutoCancel(true).setContentIntent(MainActivity.pending(context, open)).build(),
     )
 
+    // Limits
+
+    fun limits(): Notification = builder(CH_LIMITS)
+        .setContentTitle(context.getString(R.string.limits_on))
+        .setOngoing(true).setShowWhen(false).setSilent(true)
+        .setPriority(NotificationCompat.PRIORITY_MIN)
+        .setCategory(NotificationCompat.CATEGORY_SERVICE)
+        .setContentIntent(MainActivity.pending(context, MainActivity.OPEN_SCREEN_TIME))
+        .build()
+
     // Connection
 
     fun connection(connected: Boolean): Notification = builder(CH_CONNECTION)
@@ -206,6 +217,7 @@ class Notifications(private val context: Context) : Notices {
         private const val TOO_OLD = 8
         private const val SUMMARY = 9
         private const val WEEKLY = 10
+        const val LIMITS = 11
 
         const val CH_RINGING = "ringing"
         const val CH_BACKUP = "ringing_backup"
@@ -215,6 +227,7 @@ class Notifications(private val context: Context) : Notices {
         const val CH_SUMMARIES = "summaries"
         const val CH_PROBLEMS = "problems"
         const val CH_CONNECTION = "connection"
+        const val CH_LIMITS = "limits"
 
         private const val ACCENT = 0xFFE8590C.toInt()
         private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")

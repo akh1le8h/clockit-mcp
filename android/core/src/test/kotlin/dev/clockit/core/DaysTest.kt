@@ -183,10 +183,10 @@ class DaysTest {
         assertEquals(0, monday.apps[0].opens)
     }
 
-    @Test fun daysFrom4To4() {
+    @Test fun unlocksFrom4To4() {
         val facts = facts("14T12:00", "13T03:58 UNLOCK", "13T03:59 LOCK", "13T04:00 UNLOCK", "13T04:01 LOCK", "13T07:14 UNLOCK", "13T07:20 LOCK", "14T03:59 UNLOCK", "14T04:00 LOCK", "14T07:00 UNLOCK", "14T07:01 LOCK")
         assertEquals(3, facts.unlocks)
-        assertEquals(at("2026-12-13T04:00"), facts.firstUnlock)
+        assertEquals("the first after the night", at("2026-12-13T03:58"), facts.firstUnlock)
         assertEquals(at("2026-12-13T07:20"), facts.lastLock)
     }
 
@@ -194,7 +194,45 @@ class DaysTest {
         val lines = arrayOf("13T07:14 UNLOCK", "13T07:20 LOCK", "13T23:00 UNLOCK")
         assertNull(facts("13T23:20", *lines).lastLock)
         assertEquals(at("2026-12-13T07:20"), facts("13T23:20", *lines.dropLast(1).toTypedArray()).lastLock)
-        assertEquals("the day is over, though the phone isn't locked", at("2026-12-13T07:20"), facts("14T04:30", *lines).lastLock)
+        assertNull("still up after 04:00", facts("14T04:30", *lines).lastLock)
+        assertEquals("the day is over, though the phone isn't locked", at("2026-12-13T07:20"), facts("14T12:00", *lines).lastLock)
+    }
+
+    // Nights
+
+    private fun factsOf(of: String, now: String, vararg lines: String) =
+        Days.facts(day("2026-12-$of"), KOLKATA, events(*lines), at("2026-12-$now"), emptySet()) { it }
+
+    @Test fun aNightThatRunsPast4() {
+        val lines = arrayOf(
+            "13T09:00 UNLOCK", "13T09:30 LOCK", "13T23:00 UNLOCK", "14T03:55 LOCK", "14T04:16 UNLOCK", "14T05:00 LOCK", "14T11:00 UNLOCK", "14T11:05 LOCK",
+        )
+        assertNull("still up, so not down", factsOf("13", "14T04:30", *lines).lastLock)
+        assertNull("and not up", factsOf("14", "14T04:30", *lines).firstUnlock)
+        assertEquals("down so far", at("2026-12-14T05:00"), factsOf("13", "14T05:30", *lines).lastLock)
+        assertEquals(false, factsOf("13", "14T05:30", *lines).final)
+        assertEquals("asleep for 3 hours", true, factsOf("13", "14T08:00", *lines).final)
+        assertNull(factsOf("14", "14T08:00", *lines).firstUnlock)
+        assertEquals(at("2026-12-14T05:00"), factsOf("13", "14T12:00", *lines).lastLock)
+        assertEquals(at("2026-12-14T11:00"), factsOf("14", "14T12:00", *lines).firstUnlock)
+        assertEquals("unlocks still go from 04:00", 2, factsOf("14", "14T12:00", *lines).unlocks)
+    }
+
+    @Test fun aLaterBreakCanBeTheNight() {
+        val lines = arrayOf("13T21:00 UNLOCK", "13T22:00 LOCK", "14T02:00 UNLOCK", "14T03:00 LOCK", "14T10:00 UNLOCK", "14T10:01 LOCK")
+        assertEquals("not over yet", false, factsOf("13", "14T04:05", *lines).final)
+        assertEquals(at("2026-12-14T03:00"), factsOf("13", "14T10:30", *lines).lastLock)
+        assertEquals(true, factsOf("13", "14T10:30", *lines).final)
+        assertEquals(at("2026-12-14T10:00"), factsOf("14", "14T10:30", *lines).firstUnlock)
+    }
+
+    @Test fun noNightNoGettingUp() {
+        val lines = arrayOf(
+            "13T08:00 UNLOCK", "13T23:00 LOCK", "13T23:30 UNLOCK", "14T02:00 LOCK", "14T02:30 UNLOCK", "14T05:00 LOCK",
+            "14T06:00 UNLOCK", "14T09:00 LOCK", "14T09:30 UNLOCK", "14T11:00 LOCK",
+        )
+        assertNull(factsOf("14", "14T13:00", *lines).firstUnlock)
+        assertEquals(0, factsOf("14", "14T13:00", *lines).first30MinMs)
     }
 
     @Test fun finalAt4() {

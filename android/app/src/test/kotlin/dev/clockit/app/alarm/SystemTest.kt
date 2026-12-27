@@ -97,7 +97,7 @@ class SystemTest {
     @Test fun `channels`() {
         Notifications(context())
         val channels = context().getSystemService(NotificationManager::class.java).notificationChannels.associateBy { it.id }
-        assertEquals(8, channels.size)
+        assertEquals(9, channels.size)
         assertNull("the service makes the sound", channels.getValue(Notifications.CH_RINGING).sound)
         assertNotNull(channels.getValue(Notifications.CH_BACKUP).sound)
         assertEquals(NotificationManager.IMPORTANCE_MIN, channels.getValue(Notifications.CH_CONNECTION).importance)

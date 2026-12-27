@@ -194,3 +194,20 @@ The app adds what only it knows: `07:12 · asleep since 23:12` for a sleep rule,
 ## Icons
 
 Chosen from the rule: `sleep` moon, `event` calendar, `window` clock, waiting agent, `time` with alarm → alarm, `until: "phone_locked"` → lock, every other `notify` → bell, `interval` with alarm → alarm.
+
+## Screen time limits
+
+Limits aren't rules. The owner sets them in the app, and they stay on the phone: neither the server nor the agent knows them.
+
+A **limit day** runs from 04:00 to 04:00. What counts is the time an app has been in front with the screen on, as in screen time. Calls and the clock app don't count.
+
+| Limit | Choices | When it is reached |
+|---|---|---|
+| For one app | 15 minutes to 3 hours a day | "Time's up" covers that app. "Close" goes to the home screen |
+| For the day | 30 minutes to 8 hours of all apps together | "Time's up" covers the whole phone, ClockIt included |
+
+**What the day's limit leaves free:** the phone app, a call that rings and the app it is held in, ringing alarms, the clock app and the lock screen.
+
+**Getting back in** takes a wait of 5 minutes and then typing a sentence. The phone is then free for 15 minutes, after which it is covered again. The sentence can be typed for 10 minutes after the wait; later the wait starts over. An app's own limit still holds meanwhile.
+
+Limits need usage access and "Display over other apps". Without either, nothing is covered. This is a help, not a lock: Android always lets the owner switch it off, stop the app or remove it.

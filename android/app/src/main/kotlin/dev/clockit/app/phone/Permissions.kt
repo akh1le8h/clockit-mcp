@@ -40,6 +40,7 @@ class Permissions(private val context: Context, private val usage: PhoneUsage) {
     private val _state = MutableStateFlow(read())
     val state: StateFlow<Map<Permission, Boolean>> = _state
     fun refresh() { _state.value = read() }
+    fun overlay() = Settings.canDrawOverlays(context)
 
     private fun has(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
@@ -51,16 +52,17 @@ class Permissions(private val context: Context, private val usage: PhoneUsage) {
             ),
         Permission.EXACT_ALARMS to SystemAlarms(context).exactAllowed(),
         Permission.USAGE to usage.allowed(),
+        Permission.OVERLAY to Settings.canDrawOverlays(context),
         Permission.CALENDAR to has(Manifest.permission.READ_CALENDAR),
         Permission.BATTERY to context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
         Permission.CAMERA to has(Manifest.permission.CAMERA),
     ) + silence().let { mapOf(Permission.ALARM_VOLUME to (it != Silence.VOLUME), Permission.DO_NOT_DISTURB to (it != Silence.DO_NOT_DISTURB)) }
 
-    /** The names from docs/PROTOCOL.md. The camera is nobody else's business. */
+    /** The names from docs/PROTOCOL.md. The camera is nobody else's business, and neither are the owner's limits. */
     fun forServer(): Map<String, Boolean> {
         val now = read()
         val sound = now[Permission.ALARM_VOLUME] != false && now[Permission.DO_NOT_DISTURB] != false
-        return (now - setOf(Permission.CAMERA, Permission.ALARM_VOLUME, Permission.DO_NOT_DISTURB)).mapKeys { it.key.name.lowercase() } +
+        return (now - setOf(Permission.CAMERA, Permission.OVERLAY, Permission.ALARM_VOLUME, Permission.DO_NOT_DISTURB)).mapKeys { it.key.name.lowercase() } +
             ("alarm_sound" to sound) + ("reminders" to reminders())
     }
 
@@ -107,6 +109,7 @@ class Permissions(private val context: Context, private val usage: PhoneUsage) {
                     Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, ours),
                     Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
                 )
+                Permission.OVERLAY -> listOf(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, ours), Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
                 Permission.ALARM_VOLUME -> listOf(Intent(Settings.ACTION_SOUND_SETTINGS))
                 Permission.DO_NOT_DISTURB -> listOf(Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS), Intent(Settings.ACTION_SOUND_SETTINGS))
                 Permission.CALENDAR, Permission.CAMERA -> emptyList()

@@ -18,6 +18,7 @@ import dev.clockit.app.data.KeySeal
 import dev.clockit.app.data.Prefs
 import dev.clockit.app.data.RingDb
 import dev.clockit.app.data.Store
+import dev.clockit.app.limit.LimitService
 import dev.clockit.app.net.ConnectionService
 import dev.clockit.app.net.Connector
 import dev.clockit.app.net.Http
@@ -122,9 +123,13 @@ class Graph(private val context: Context, val device: Device, seal: () -> KeySea
         Work.syncing(context, false)
     }
 
+    /** Starts or stops the service that covers apps whose time is up. */
+    suspend fun watchLimits() = LimitService.set(context, !prefs.limits.first().none && usage.allowed() && permissions.overlay())
+
     /** What is due every few hours and whenever there is a chance. */
     suspend fun upkeep() {
         if (!device.storageOpen()) return
+        attempt("Watching the limits") { watchLimits() }
         attempt("Collecting days") { days.collect() }
         attempt("Checking the contact") { summaries.checkContact(prefs.link.first()) }
         attempt("Setting the alarms") { scheduler.rearm() }

@@ -173,11 +173,14 @@ object Stats {
             unlocksChange = if (here.unlocks == null || before.unlocks == null) null else here.unlocks.rounded() - before.unlocks.rounded(),
             planned = plans.size,
             happened = plans.count { it.result != Routine.Result.MISSED },
-            phoneTrend = (3 downTo 0).map { back(range, span, it) }.map { RoutineStats.Trend(it.from, it.to, measured(it).phone.rounded()) },
+            phoneTrend = (3 downTo 0).map { back(range, span, it) }.map { part ->
+                measured(part).let { RoutineStats.Trend(part.from, part.to, it.phone.rounded(), it.sums.phone) }
+            },
             streaks = streaks(span, end, today, routines, days),
             topApps = topApps(here, apps),
             depends = here.depends.rounded(),
             measuredDays = here.dates.size,
+            sums = here.sums,
         )
     }
 
@@ -197,10 +200,22 @@ object Stats {
         val split by lazy { Split(focus.rounded(), totals.averageOf { it.personal.inMinutes() }.rounded(), totals.averageOf { it.wasted.inMinutes() }.rounded()) }
         val phone = facts.averageOf { it.screenMs.inMinutes() }
         val unlocks = facts.averageOf { it.unlocks.toDouble() }
-        val active = this.routines.averageOf { routine ->
-            routine.blocks.filter { it.kind == BlockKind.BODY && it.plan?.result != Routine.Result.MISSED }.sumOf { it.to - it.from }.inMinutes()
+        val active = this.routines.averageOf { it.activeMs().inMinutes() }
+
+        /** The whole of the stretch, where the numbers above are an average day. */
+        val sums by lazy {
+            fun minutes(ms: Long) = ms.inMinutes().roundToInt()
+            RoutineStats.Sums(
+                split = Split(minutes(totals.sumOf { it.productive }), minutes(totals.sumOf { it.personal }), minutes(totals.sumOf { it.wasted })),
+                depends = minutes(totals.sumOf { it.depends }),
+                phone = minutes(facts.sumOf { it.screenMs }),
+                active = minutes(this.routines.sumOf { it.activeMs() }),
+                unlocks = facts.sumOf { it.unlocks },
+            )
         }
     }
+
+    private fun Routine.activeMs() = blocks.filter { it.kind == BlockKind.BODY && it.plan?.result != Routine.Result.MISSED }.sumOf { it.to - it.from }
 
     private const val FIRST_30 = "No phone in the first 30 min"
 
@@ -244,8 +259,11 @@ object Stats {
                 Category.PRODUCTIVE, Category.PERSONAL -> 0
                 null -> minOf(judged[name] ?: 0, ms)
             }
-            RoutineStats.TopApp(name, (ms.inMinutes() / count).roundToInt(), (wasted.inMinutes() / count).roundToInt(), category)
-        }.filter { it.minutes > 0 }.sortedByDescending { it.minutes }.take(4)
+            RoutineStats.TopApp(
+                name, (ms.inMinutes() / count).roundToInt(), (wasted.inMinutes() / count).roundToInt(), category,
+                total = ms.inMinutes().roundToInt(), totalWasted = wasted.inMinutes().roundToInt(),
+            )
+        }.filter { it.minutes > 0 }.sortedByDescending { it.total }.take(4)
     }
 
     // Calendar
@@ -286,7 +304,10 @@ object Stats {
 
 enum class Range { WEEK, MONTH, YEAR }
 
-/** The Statistics screen. All "a day" numbers are averages over days with data, sorted or not. Minutes unless named otherwise. */
+/**
+ * The Statistics screen. All "a day" numbers are averages over days with data, sorted or not. [sums] and the other
+ * totals are the same things added up. Minutes unless named otherwise.
+ */
 data class RoutineStats(
     val from: LocalDate,
     val to: LocalDate,
@@ -309,10 +330,12 @@ data class RoutineStats(
     val depends: Int = 0,
     /** Days with any data, which the averages are over. */
     val measuredDays: Int = 0,
+    val sums: Sums = Sums(),
 ) {
+    data class Sums(val split: Split = Split(), val depends: Int = 0, val phone: Int = 0, val active: Int = 0, val unlocks: Int = 0)
     data class Bar(val label: String, val split: Split, val current: Boolean, val depends: Int = 0)
-    data class Trend(val from: LocalDate, val to: LocalDate, val minutes: Int)
+    data class Trend(val from: LocalDate, val to: LocalDate, val minutes: Int, val total: Int = 0)
     /** [days] is the length of the latest run that reaches into [last]: the seven days up to the end of the period or today, oldest first. */
     data class Streak(val name: String, val days: Int, val last: List<Boolean>)
-    data class TopApp(val name: String, val minutes: Int, val wasted: Int, val category: Category? = null)
+    data class TopApp(val name: String, val minutes: Int, val wasted: Int, val category: Category? = null, val total: Int = 0, val totalWasted: Int = 0)
 }

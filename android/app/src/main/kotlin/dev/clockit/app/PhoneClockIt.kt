@@ -16,6 +16,7 @@ import dev.clockit.core.CalendarEvent
 import dev.clockit.core.Category
 import dev.clockit.core.DayFacts
 import dev.clockit.core.Interval
+import dev.clockit.core.Limits
 import dev.clockit.core.Repeat
 import dev.clockit.core.Routine
 import dev.clockit.core.Settings
@@ -76,6 +77,8 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
     override val welcomed: StateFlow<Boolean> = graph.prefs.welcomed.stateIn(scope, SharingStarted.Eagerly, false)
 
     override val appCategories: StateFlow<Map<String, Category>> = graph.choices.flow.stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    override val limits: StateFlow<Limits> = graph.prefs.limits.stateIn(scope, SharingStarted.Eagerly, Limits())
 
     override val connection: StateFlow<Connection> = combine(graph.prefs.link, graph.connector.connected) { link, connected ->
         Connection(
@@ -205,6 +208,16 @@ class PhoneClockIt(private val context: Context, private val graph: Graph) : Clo
     override suspend fun setAppCategory(pkg: String, name: String, category: Category?) = finish {
         graph.choices.set(pkg, name, category)
         graph.scheduler.changed()
+    }
+
+    override suspend fun setAppLimit(pkg: String, minutes: Int?) =
+        limit { it.copy(apps = if (minutes == null) it.apps - pkg else it.apps + (pkg to minutes)) }
+
+    override suspend fun setDayLimit(minutes: Int?) = limit { it.copy(day = minutes) }
+
+    private suspend fun limit(change: (Limits) -> Limits) = finish {
+        graph.prefs.setLimits(change)
+        graph.watchLimits()
     }
 
     override suspend fun correctRoutine(date: LocalDate, from: Long, to: Long, title: String, category: Category) {

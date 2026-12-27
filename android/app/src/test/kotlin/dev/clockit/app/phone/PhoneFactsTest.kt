@@ -110,8 +110,9 @@ class PhoneFactsTest {
         val phone = Phone(start)
         val history = history()
         var events: List<UsageEvent>? = emptyList()
-        val days = DayKeeper(history, phone.store, phone.device, { from, to -> events?.filter { it.at in from..to } }, { setOf("home") }, { it }) { date, list, _, _, _ ->
-            DayFacts(unlocks = list.count { it.type == Type.UNLOCK && it.at >= date.atStartOfDay(ZONE).toInstant().toEpochMilli() })
+        val days = DayKeeper(history, phone.store, phone.device, { from, to -> events?.filter { it.at in from..to } }, { setOf("home") }, { it }) { date, list, now, _, _ ->
+            val over = date.plusDays(1).atTime(4, 0).atZone(ZONE).toInstant().toEpochMilli()
+            DayFacts(final = now >= over, unlocks = list.count { it.type == Type.UNLOCK && it.at >= date.atStartOfDay(ZONE).toInstant().toEpochMilli() && it.at < over })
         }
     }
 

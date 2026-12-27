@@ -13,8 +13,14 @@ data class UsageEvent(val at: Long, val type: Type, val pkg: String? = null) {
 object Days {
     private const val OTHER = "other"
     private const val SESSION_GAP = 5 * MINUTE
-    /** Unlocks, first unlock and last lock belong to the evening before until then. */
+    /** Unlocks belong to the evening before until then. */
     private val EARLY = LocalTime.of(4, 0)
+    /** A night is a break of this long at least, counted between the two times. */
+    private const val NIGHT = 3 * HOUR
+    private val EVENING = LocalTime.of(22, 0)
+    private val MORNING = LocalTime.of(10, 0)
+    /** Then a day is over for good, whatever the night was like. */
+    private val LATEST = LocalTime.NOON
 
     /**
      * From unlock to the screen going off, and on again from the screen coming back on with an app in front, as long as
@@ -26,7 +32,7 @@ object Days {
     fun lockedSince(since: Long, events: List<UsageEvent>, now: Long): Boolean = stays(ordered(events, now), now).any { !it.open && it.to > since }
 
     /**
-     * Facts for [date] (docs/PROTOCOL.md, Day facts). [events] should reach from a day before to 04:00 the day after.
+     * Facts for [date] (docs/PROTOCOL.md, Day facts). [events] should reach from a day before to noon the day after.
      * [ignored] are packages that don't count: ClockIt, launchers, the system UI.
      */
     fun facts(date: LocalDate, zone: ZoneId, events: List<UsageEvent>, now: Long, ignored: Set<String>, label: (String) -> String): DayFacts {
@@ -48,21 +54,29 @@ object Days {
             )
         }.sortedWith(compareBy<DayFacts.AppDay> { it.pkg == OTHER }.thenByDescending { it.ms }.thenBy { it.pkg })
 
-        // 04:00 to 04:00
+        // Unlocks go from 04:00 to 04:00. Getting up and putting the phone down go by the nights, which may run past 04:00.
         val morning = instantOf(date, EARLY, zone)
         val night = instantOf(date.plusDays(1), EARLY, zone)
+        val noon = instantOf(date.plusDays(1), LATEST, zone)
         val stays = stays(known, now)
         val unlocks = stays.filter { it.counted && it.from in morning until night }.map { it.from }
-        val firstUnlock = unlocks.firstOrNull()
-        val unlockedNow = now < night && stays.lastOrNull()?.open == true
+        val before = night(date, zone, stays, now)
+        val after = night(date.plusDays(1), zone, stays, now)
+        val firstUnlock = before?.let { slept -> stays.firstOrNull { it.counted && it.from >= slept.to }?.from }?.takeIf { it < (after?.from ?: night) }
+        val over = now >= noon
+        val lastLock = when {
+            after != null -> after.from.takeIf { it >= (firstUnlock ?: morning) }
+            !over && stays.lastOrNull()?.open == true -> null
+            else -> stays.lastOrNull { !it.open && it.to >= morning && it.to < if (over) night else noon }?.to
+        }
 
         return DayFacts(
-            final = now >= night,
+            final = over || now >= night && after != null && settled(after, date.plusDays(1), zone, stays, now),
             screenMs = today.sumOf { it.to - it.from },
             hoursMs = hours(today, zone),
             unlocks = unlocks.size,
             firstUnlock = firstUnlock,
-            lastLock = if (unlockedNow) null else stays.lastOrNull { !it.open && it.to in morning until night }?.to,
+            lastLock = lastLock,
             first30MinMs = if (firstUnlock == null) 0 else uses.list.sumOf { overlap(Interval(it.from, it.to), firstUnlock, firstUnlock + 30 * MINUTE) },
             apps = apps,
             sessions = sessions(today, small),
@@ -70,6 +84,48 @@ object Days {
     }
 
     private fun ordered(events: List<UsageEvent>, now: Long) = events.filter { it.at <= now }.sortedBy { it.at }
+
+    /** The app in front, whether it counts or not, and how long each counted one has been in front. */
+    class Running(val front: String?, val since: Long, val ms: Map<String, Long>)
+
+    /** What is going on [now], with the time in front since [from]. */
+    fun running(events: List<UsageEvent>, from: Long, now: Long, ignored: Set<String>): Running {
+        val uses = Uses(ignored).apply { read(ordered(events, now), now) }
+        val ms = uses.list.mapNotNull { it.within(from, now) }.groupBy { it.pkg }.mapValues { (_, list) -> list.sumOf { it.to - it.from } }
+        return Running(uses.shown, uses.shownSince, ms)
+    }
+
+    // Nights
+
+    /**
+     * The night before [date]: the break from the phone that has the most of 22:00 to 10:00 in it, 3 hours of that at
+     * least. One that still lasts ends at [now]. Null when the phone wasn't put down that long.
+     */
+    private fun night(date: LocalDate, zone: ZoneId, stays: List<Stay>, now: Long): Interval? {
+        val from = instantOf(date.minusDays(1), EVENING, zone)
+        val to = instantOf(date, MORNING, zone)
+        return breaks(stays, now).maxByOrNull { overlap(it, from, to) }?.takeIf { overlap(it, from, to) >= NIGHT }
+    }
+
+    /** Whether no break that lasts or is still to come can be more of a night than [night], the one before [date]. */
+    private fun settled(night: Interval, date: LocalDate, zone: ZoneId, stays: List<Stay>, now: Long): Boolean {
+        if (night.to == now) return true
+        val from = instantOf(date.minusDays(1), EVENING, zone)
+        val to = instantOf(date, MORNING, zone)
+        val last = stays.lastOrNull()
+        val since = if (last == null || last.open) now else last.to
+        return overlap(night, from, to) >= to - maxOf(since, from)
+    }
+
+    /** The times between the unlocked stretches. Before the first one the phone counts as unused, if somebody saw it begin. */
+    private fun breaks(stays: List<Stay>, now: Long): List<Interval> = buildList {
+        var since = if (stays.firstOrNull()?.counted == false) stays.first().to else Long.MIN_VALUE
+        for (stay in stays) {
+            if (stay.from > since) add(Interval(since, stay.from))
+            since = maxOf(since, stay.to)
+        }
+        if (stays.lastOrNull()?.open != true && now > since) add(Interval(since, now))
+    }
 
     // Unlocked
 
@@ -212,6 +268,12 @@ object Days {
         val list = ArrayList<Use>()
         /** Each time an app came to the front from somewhere else. Moving around inside an app isn't one. */
         val opens = ArrayList<Pair<String, Long>>()
+        /** The app in front at the end, counted or not. */
+        var shown: String? = null
+            private set
+        /** When [shown] last came to the front. */
+        var shownSince = 0L
+            private set
         private var front: String? = null
         private var since: Long? = null
         private var last: String? = null
@@ -225,14 +287,19 @@ object Days {
                     UsageEvent.Type.APP_FRONT -> {
                         count(at)
                         val pkg = event.pkg
+                        shown = pkg
+                        shownSince = at
                         front = pkg?.takeIf { it !in ignored }
                         if (pkg != last && front != null) opens += front!! to at
                         last = pkg
                         if (screenOn) since = at
                     }
-                    UsageEvent.Type.APP_BACK -> if (event.pkg == front) {
-                        count(at)
-                        front = null
+                    UsageEvent.Type.APP_BACK -> {
+                        if (event.pkg == shown) shown = null
+                        if (event.pkg == front) {
+                            count(at)
+                            front = null
+                        }
                     }
                     UsageEvent.Type.SCREEN_ON, UsageEvent.Type.UNLOCK -> {
                         if (!screenOn && since == null) since = at
@@ -262,6 +329,7 @@ object Days {
 
         private fun gone(at: Long) {
             count(at)
+            shown = null
             front = null
             last = null
         }

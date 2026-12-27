@@ -10,6 +10,8 @@
     <string name="channel_snoozed">Snoozed alarms</string>
     <string name="channel_summaries">Daily and weekly summaries</string>
     <string name="channel_problems">Sync problems</string>
+    <string name="channel_limits">Screen time limits</string>
+    <string name="limits_on">Screen time limits are on</string>
     <string name="channel_connection">Connection</string>
     <string name="channel_connection_text">Shows that ClockIt stays connected to your server. You can turn this off.</string>
 

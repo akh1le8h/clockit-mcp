@@ -3,6 +3,7 @@ package dev.clockit.ui
 import dev.clockit.core.CalendarEvent
 import dev.clockit.core.Category
 import dev.clockit.core.DayFacts
+import dev.clockit.core.Limits
 import dev.clockit.core.Repeat
 import dev.clockit.core.Routine
 import dev.clockit.core.Rule
@@ -27,6 +28,7 @@ class FakeClockIt(at: String = "2026-12-13T23:18") : ClockIt {
     )
     override val appCategories = MutableStateFlow<Map<String, Category>>(emptyMap())
     override val welcomed = MutableStateFlow(false)
+    override val limits = MutableStateFlow(Limits())
     override val rules = MutableStateFlow(Design.rules)
     override val asleepSince = MutableStateFlow<Long?>(Design.at("2026-12-13T23:12"))
     override val calendar = MutableStateFlow<List<CalendarEvent>?>(
@@ -87,6 +89,16 @@ class FakeClockIt(at: String = "2026-12-13T23:18") : ClockIt {
     override suspend fun setAppCategory(pkg: String, name: String, category: Category?) {
         calls += "category $pkg $category"
         appCategories.value = if (category == null) appCategories.value - pkg else appCategories.value + (pkg to category)
+    }
+
+    override suspend fun setAppLimit(pkg: String, minutes: Int?) {
+        calls += "limit $pkg $minutes"
+        limits.value = limits.value.let { it.copy(apps = if (minutes == null) it.apps - pkg else it.apps + (pkg to minutes)) }
+    }
+
+    override suspend fun setDayLimit(minutes: Int?) {
+        calls += "limit day $minutes"
+        limits.value = limits.value.copy(day = minutes)
     }
 
     override suspend fun setLook(look: Look) {

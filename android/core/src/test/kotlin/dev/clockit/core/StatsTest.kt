@@ -158,6 +158,8 @@ class StatsTest {
         assertEquals(listOf(250, 12, 232, -8, 105, 0, 62, -9), listOf(stats.focus, stats.focusChangePercent, stats.phone, stats.phoneChangePercent, stats.active, stats.activeChangePercent, stats.unlocks, stats.unlocksChange))
         assertEquals(listOf("2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07"), stats.phoneTrend.map { it.from.toString() })
         assertEquals(listOf(0, 0, 252, 232), stats.phoneTrend.map { it.minutes })
+        assertEquals("seven days of each", listOf(0, 0, 252 * 7, 232 * 7), stats.phoneTrend.map { it.total })
+        assertEquals(232 * 7 to 62 * 7, stats.sums.phone to stats.sums.unlocks)
     }
 
     @Test fun sortedOrNotEveryDayWithDataCounts() {
@@ -171,6 +173,7 @@ class StatsTest {
         assertEquals(120, stats.focus)
         assertEquals(10, stats.depends)
         assertEquals(175, stats.phone)
+        assertEquals("added up over the four days", RoutineStats.Sums(Split(480, 0, 160), 40, 700, 0, stats.sums.unlocks), stats.sums)
         assertEquals(listOf(320, 20, 120, 20, 0, 0, 0), stats.bars.map { it.split.productive })
         assertEquals(listOf(10, 10, 10, 10, 0, 0, 0), stats.bars.map { it.depends })
         assertNull(stats.splitChange)
@@ -245,16 +248,19 @@ class StatsTest {
             today to facts(200, apps = arrayOf("YouTube" to 80, "Maps" to 60, "C" to 2)),
         )
         fun top(vararg choices: Pair<String, Category>) = Stats.routine(Range.WEEK, today, today, routines, days, mapOf(*choices)).topApps
+        // Two days measured, so a total is twice the average
+        fun app(name: String, minutes: Int, wasted: Int, totalWasted: Int, category: Category? = null) =
+            RoutineStats.TopApp(name, minutes, wasted, category, total = 2 * minutes, totalWasted = totalWasted)
+        assertEquals(listOf(app("YouTube", 90, 20, 40), app("Maps", 30, 10, 20), app("Docs", 20, 3, 5), app("Chrome", 10, 10, 20)), top())
         assertEquals(
-            listOf(RoutineStats.TopApp("YouTube", 90, 20), RoutineStats.TopApp("Maps", 30, 10), RoutineStats.TopApp("Docs", 20, 3), RoutineStats.TopApp("Chrome", 10, 10)),
-            top(),
-        )
-        assertEquals(
-            listOf(RoutineStats.TopApp("YouTube", 90, 90, Category.WASTED), RoutineStats.TopApp("Maps", 30, 0, Category.PERSONAL), RoutineStats.TopApp("Docs", 20, 0, Category.PRODUCTIVE), RoutineStats.TopApp("Chrome", 10, 10)),
+            listOf(
+                app("YouTube", 90, 90, 180, Category.WASTED), app("Maps", 30, 0, 0, Category.PERSONAL),
+                app("Docs", 20, 0, 0, Category.PRODUCTIVE), app("Chrome", 10, 10, 20),
+            ),
             top("youtube" to Category.WASTED, "maps" to Category.PERSONAL, "docs" to Category.PRODUCTIVE),
         )
         val unsorted = Stats.routine(Range.WEEK, today, today, emptyMap(), days, mapOf("youtube" to Category.WASTED)).topApps
-        assertEquals("no agent needed", RoutineStats.TopApp("YouTube", 90, 90, Category.WASTED), unsorted[0])
+        assertEquals("no agent needed", app("YouTube", 90, 90, 180, Category.WASTED), unsorted[0])
     }
 
     @Test fun monthAndYear() {

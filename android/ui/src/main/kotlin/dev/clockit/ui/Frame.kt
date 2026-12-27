@@ -106,8 +106,9 @@ internal fun Screen(
 ) {
     Box(Modifier.fillMaxSize().background(colors.bg)) {
         Column(Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val sides = WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+            // The status bar stays outside the scrolling, so that nothing slides under it
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(insets().only(WindowInsetsSides.Top))) {
+                val sides = WindowInsetsSides.Horizontal
                 val side = maxOf(16.dp, (maxWidth - MaxWidth) / 2)
                 Column(
                     Modifier

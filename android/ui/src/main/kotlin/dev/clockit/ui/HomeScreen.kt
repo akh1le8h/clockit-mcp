@@ -56,6 +56,8 @@ internal fun HomeScreen(
         RuleItem(item, featured, asleepSince, now, onOpen = { onRule(item.rule.id) }) { on -> act { setEnabled(item.rule.id, on) } }
     }
 
+    val limits by clockIt.limits.collectAsStateWithLifecycle()
+
     Screen(Tab.HOME, top = 20.dp, gap = 20.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -84,6 +86,8 @@ internal fun HomeScreen(
                 RowsPanel(missing) { ask -> AskRow(ask, granted = false) { clockIt.ask(ask.permission) } }
             }
         }
+        val forLimits = listOf(Ask.USAGE, Ask.OVERLAY).filter { !limits.none && permissions[it.permission] == false && it !in missing }
+        if (forLimits.isNotEmpty()) RowsPanel(forLimits) { ask -> AskRow(ask, granted = false) { clockIt.ask(ask.permission) } }
         if (sleep != null) {
             RowsPanel(listOf(sleep), line = if (sleep.rule.enabled) colors.accent else colors.border) { row(it, true) }
         }
@@ -138,8 +142,8 @@ private fun missing(permissions: Map<Permission, Boolean>, rules: List<RuleRow>)
             Ask.NOTIFICATIONS, Ask.EXACT_ALARMS -> true
             Ask.FULL_SCREEN, Ask.ALARM_VOLUME, Ask.DO_NOT_DISTURB -> alarms
             Ask.USAGE -> usage
-            // Has its own place on Home
-            Ask.CALENDAR -> false
+            // Have their own places on Home
+            Ask.CALENDAR, Ask.OVERLAY -> false
         }
     }
 }

@@ -142,7 +142,7 @@ fun ClockItApp(
                 }
                 composable(Page.NEW_RULE) { NewRuleScreen(clockIt, act) { nav.popBackStack() } }
                 composable(Page.RULE) { entry -> RuleScreen(clockIt, entry.arguments?.getString("id").orEmpty(), act) { nav.popBackStack() } }
-                composable(Page.SCREEN_TIME) { ScreenTimeScreen(clockIt) { nav.navigate("app/$it") } }
+                composable(Page.SCREEN_TIME) { ScreenTimeScreen(clockIt, act) { nav.navigate("app/$it") } }
                 composable(Page.APP) { entry -> AppScreen(clockIt, entry.arguments?.getString("pkg").orEmpty(), act) { nav.popBackStack() } }
                 composable(Page.ROUTINE) { RoutineScreen(clockIt, act, onApps = { nav.navigate(Page.APPS) }) { nav.navigate(Page.STATISTICS) } }
                 composable(Page.APPS) {

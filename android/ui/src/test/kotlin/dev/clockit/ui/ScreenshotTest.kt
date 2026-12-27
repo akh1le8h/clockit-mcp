@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import dev.clockit.core.DayFacts
+import dev.clockit.core.Limits
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -244,6 +245,25 @@ internal class ScreenshotTest(private val shot: Shot) {
             Shot("state-statistics-dark") { app(statistics().apply { look.value = Look(Theme.DARK, Accent.IRIS) }, Start.Routine, height = 1567); tapLabel("Statistics") },
             Shot("state-statistics-month") { app(statistics(), Start.Routine, height = 1567); tapLabel("Statistics"); tap("Month") },
             Shot("state-statistics-large") { app(statistics(), Start.Routine, height = 3000, fontScale = 2f); tapLabel("Statistics") },
+            Shot("state-screen-limit") {
+                app(screens(Design.daysForToday()).apply { limits.value = Limits(day = 180) }, Start.ScreenTime, height = 1091)
+            },
+            Shot("state-screen-limit-unallowed") {
+                val fake = screens(Design.daysForToday()).apply { limits.value = Limits(day = 180) }
+                fake.permissions.value += Permission.OVERLAY to false
+                app(fake, Start.ScreenTime, height = 800)
+            },
+            Shot("state-limit-sheet") { app(screens(Design.daysForToday()), Start.ScreenTime, height = 800); tap("Daily limit") },
+            Shot("state-app-limit") {
+                app(screens(Design.daysForToday()), Start.ScreenTime, height = 800)
+                tap("YouTube")
+                text("Daily limit").performScrollTo()
+                tap("Daily limit")
+            },
+            Shot("state-times-up-day") { show { LimitScreen(null, 180, onClose = {}, onPhone = {}, onBackIn = {}) } },
+            Shot("state-times-up-app") { show { LimitScreen("YouTube", 30, onClose = {}, onPhone = {}, onBackIn = {}) } },
+            Shot("state-back-in-wait") { show { BackInScreen(0, 272_000, onBack = {}, onUnlock = {}) } },
+            Shot("state-back-in-type") { show { BackInScreen(1, 0, onBack = {}, onUnlock = {}) } },
             Shot("state-settings-dark") { settings(FakeClockIt().apply { look.value = Look(Theme.DARK, Accent.GRAPHITE) }) },
             Shot("state-settings-large") { settings(height = 3600, fontScale = 2f) },
             Shot("state-settings-server") { settings(height = 800); text("Server").performScrollTo(); tap("Server") },

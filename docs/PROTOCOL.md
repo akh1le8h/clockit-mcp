@@ -152,18 +152,20 @@ What the phone measured on one day. The phone sends today's at most every 15 min
 
 ```jsonc
 {
-  "final": true,                       // the day is over
+  "final": true,                       // nothing about the day can change any more
   "screen_ms": 15120000,               // 00:00 to 24:00
   "hours_ms": [0, 0, …],               // 24 numbers
   "unlocks": 38,                       // 04:00 to 04:00
-  "first_unlock": 1797…, "last_lock": 1797…,    // 04:00 to 04:00. null when none. last_lock null while unlocked today
+  "first_unlock": 1797…, "last_lock": 1797…,    // getting up and putting the phone down, see Nights. null when unknown
   "first_30_min_ms": 120000,           // phone use in the 30 minutes after first_unlock
   "apps": [ { "pkg": "com.google.android.youtube", "name": "YouTube", "ms": 7380000, "opens": 9, "last_used": 1797…, "hours_ms": [ … ] } ],
   "sessions": [ { "from": 1797…, "to": 1797…, "apps": [ { "pkg": "…", "ms": 660000 } ] } ]    // use with gaps under 5 minutes joined
 }
 ```
 
-**Two kinds of day.** Screen time, hours and apps run from midnight to midnight. Unlocks, first unlock and last lock run from 04:00 to 04:00, so locking the phone at 00:41 belongs to the evening before. ClockIt itself, the launcher and the lock screen aren't counted. Apps under one minute a day are added up as `"pkg": "other"`.
+**Two kinds of day.** Screen time, hours and apps run from midnight to midnight. Unlocks run from 04:00 to 04:00. ClockIt itself, the launcher and the lock screen aren't counted. Apps under one minute a day are added up as `"pkg": "other"`.
+
+**Nights.** A break is the time between a lock and the next unlock. The night before day `D` is the break that has the most of 22:00 (the day before) to 10:00 (`D`) in it, 3 hours of that at least. `first_unlock` is the first unlock after it, so it is null while that night lasts, and on a day on which the phone was never put down that long. `last_lock` is the lock that began the night before `D+1`, which may be well past 04:00. Until that night shows, it is the last lock so far, and null while the phone is unlocked. A day is `final` at 04:00 if nothing later can be more of a night, otherwise as soon as that is so, and at 12:00 the next day in any case.
 
 ## How long things are kept
 
@@ -223,7 +225,7 @@ Both sides work totals out when they are shown, from day facts, blocks (after co
 
 - **Corrections stick.** When the owner changes a block or tells the agent what they did, it is stored as a correction. The server lays corrections over whatever the agent saves, now and later. `save_routine` can't remove them. A corrected stretch counts entirely as the corrected category, and blocks it cuts through are trimmed or split. Their minutes shrink in proportion.
 - **Sleep has no place here.** No sleep card, no sleep streak. Time asleep isn't a block. `save_routine` refuses a block titled as sleep.
-- A week, month or year in Statistics is a calendar one. Averages are over the days that have any data, sorted or not. "Planned vs done" counts blocks with a `plan`: `done` and `moved` happened, `missed` didn't. Streaks count days in a row with a block of the same `habit`, plus one built in, "No phone in the first 30 min" (`first_30_min_ms` under 2 minutes).
+- A week, month or year in Statistics is a calendar one. The app shows the total, with the average of a day beside it. Averages are over the days that have any data, sorted or not. "Planned vs done" counts blocks with a `plan`: `done` and `moved` happened, `missed` didn't. Streaks count days in a row with a block of the same `habit`, plus one built in, "No phone in the first 30 min" (`first_30_min_ms` under 2 minutes).
 
 ## Laptop activity
 

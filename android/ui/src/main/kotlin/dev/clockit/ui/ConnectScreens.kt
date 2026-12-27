@@ -472,6 +472,7 @@ internal enum class Ask(val permission: Permission, val title: Int, val text: In
     EXACT_ALARMS(Permission.EXACT_ALARMS, R.string.allow_exact_alarms, R.string.allow_exact_alarms_text),
     USAGE(Permission.USAGE, R.string.allow_usage, R.string.allow_usage_text),
     CALENDAR(Permission.CALENDAR, R.string.allow_calendar, R.string.allow_calendar_text),
+    OVERLAY(Permission.OVERLAY, R.string.need_overlay, R.string.need_overlay_text, allowance = false),
 }
 
 @Composable

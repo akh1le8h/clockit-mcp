@@ -48,9 +48,10 @@ class DayKeeper(
     }
 
     private suspend fun save(date: LocalDate, all: List<UsageEvent>, now: Long, skip: Set<String>) {
-        val end = date.plusDays(1).atTime(4, 0).atZone(device.zone()).toInstant().toEpochMilli()
+        // As far as the day's last lock may lie: it can be a night that ran late
+        val end = date.plusDays(1).atTime(12, 0).atZone(device.zone()).toInstant().toEpochMilli()
         val list = all.filter { it.at >= start(date.minusDays(1)) && it.at < end }
-        val day = facts(date, list, now, skip, label).copy(final = now >= end)
+        val day = facts(date, list, now, skip, label)
         history.dao().putDay(DayRecord(date.toString(), JSON.encodeToString(DayFacts.serializer(), day), day.final))
         if (day.final) store.queueDay(date.toString())
     }
